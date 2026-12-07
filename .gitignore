@@ -1,0 +1,47 @@
+# Реальні дані магазину (вивантаження з АРМ, зібрані ціни, логи)
+data/
+*.json
+*.log
+
+# Згенерований звіт (містить вбудовані дані магазину)
+report.html
+
+# Бази даних
+*.mdb
+*.accdb
+*.ldb
+*.db
+*.sqlite
+*.sqlite3
+
+# Секрети та локальні налаштування
+.env
+.env.*
+*.key
+*.pem
+secrets*
+config.local.*
+
+# Python / Node (на майбутнє)
+.venv/
+venv/
+__pycache__/
+*.pyc
+node_modules/
+
+# Збірки
+build/
+dist/
+bin/
+obj/
+*.exe
+*.zip
+
+# Системне / редактори
+Thumbs.db
+desktop.ini
+.vs/
+.vscode/
+.idea/
+~$*
+*.tmp

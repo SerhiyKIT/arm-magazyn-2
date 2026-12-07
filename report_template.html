@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Моніторинг цін</title>
+<style>
+:root{
+  --bg:#f6f7f9; --card:#fff; --text:#1d2330; --muted:#6b7385; --line:#e3e6ec; --accent:#2f6fde;
+  --up:#c8372d; --up-bg:#fdecea; --down:#1f8a4c; --down-bg:#e6f5ec; --eq:#5b6475; --eq-bg:#eef0f4; --na:#a06a00; --na-bg:#fdf3dc;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#14171d; --card:#1c2029; --text:#e6e9ef; --muted:#9aa3b5; --line:#2c3240; --accent:#6c9cff;
+  --up:#ff7b6e; --up-bg:#3a1f1d; --down:#5fd394; --down-bg:#17322a; --eq:#b8c0cf; --eq-bg:#262b36; --na:#f0c060; --na-bg:#3a3020;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,"Segoe UI",Roboto,sans-serif}
+header{padding:20px 24px 8px}
+h1{margin:0 0 4px;font-size:22px}
+.sub{color:var(--muted);font-size:13px}
+.wrap{padding:0 24px 40px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:16px 0}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;cursor:pointer;text-align:left;color:inherit;font:inherit;border-left-width:5px}
+.tile.active{outline:2px solid var(--accent)}
+.tile .n{font-size:26px;font-weight:700}
+.tile .l{color:var(--muted);font-size:13px}
+.t-up{border-left-color:var(--up)} .t-down{border-left-color:var(--down)} .t-eq{border-left-color:var(--eq)} .t-na{border-left-color:var(--line)} .t-chk{border-left-color:var(--na)} .t-all{border-left-color:var(--accent)}
+.controls{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-bottom:12px}
+.controls label{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}
+input[type=search],select{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit}
+input[type=search]{min-width:240px}
+input[type=range]{width:120px}
+button.btn{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
+.tablebox{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:auto;max-height:70vh}
+table{border-collapse:collapse;width:100%;min-width:1000px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{position:sticky;top:0;background:var(--card);font-size:12px;color:var(--muted);font-weight:600;cursor:pointer;white-space:nowrap;z-index:1}
+th.num,td.num{text-align:right}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.code{color:var(--muted);font-size:12px}
+.st a{color:var(--text);text-decoration:none;font-weight:600}
+.st a:hover{text-decoration:underline}
+.st .m{display:block;color:var(--muted);font-size:11.5px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bc{font-size:10px;font-weight:700;color:var(--accent);margin-left:4px}
+.lo{font-size:10px;font-weight:700;color:var(--na);margin-left:4px}
+.pill{display:inline-block;padding:2px 8px;border-radius:99px;font-weight:700;font-size:12.5px}
+.p-up{background:var(--up-bg);color:var(--up)} .p-down{background:var(--down-bg);color:var(--down)} .p-eq{background:var(--eq-bg);color:var(--eq)} .p-na,.p-chk{background:var(--na-bg);color:var(--na)}
+.empty{color:var(--muted);padding:30px;text-align:center}
+.more{padding:12px;text-align:center;color:var(--muted)}
+.note{color:var(--muted);font-size:12.5px;margin-top:10px}
+@media (max-width:640px){header,.wrap{padding-left:16px;padding-right:16px} input[type=search]{min-width:0;width:100%}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Моніторинг цін: АРМ vs АТБ · Сільпо · Metro</h1>
+  <div class="sub" id="sub"></div>
+</header>
+<div class="wrap">
+  <div class="tiles" id="tiles"></div>
+  <div class="controls">
+    <input type="search" id="q" placeholder="Пошук за назвою або штрихкодом">
+    <select id="cat"><option value="">Усі категорії АРМ</option></select>
+    <label>Допуск ±<b id="tolv">10</b>% <input type="range" id="tol" min="2" max="30" value="10"></label>
+    <label>Точність збігу ≥ <b id="minsv">65</b>% <input type="range" id="mins" min="30" max="95" value="65" step="5"></label>
+    <label><input type="checkbox" id="bconly"> лише збіги за штрихкодом</label>
+    <label><input type="checkbox" id="instock"> лише в наявності</label>
+    <button class="btn" id="csv">Експорт CSV</button>
+  </div>
+  <div class="tablebox"><table>
+    <thead><tr>
+      <th data-s="name">Товар</th><th data-s="cat">Категорія</th><th class="num" data-s="qty">Залишок</th>
+      <th class="num" data-s="price">Наша ціна</th><th data-s="atb">АТБ</th><th data-s="silpo">Сільпо</th><th data-s="metro">Metro</th>
+      <th class="num" data-s="market">Ринкова (медіана)</th><th class="num" data-s="diff">Різниця</th>
+    </tr></thead>
+    <tbody id="tb"></tbody>
+  </table><div class="more" id="more"></div></div>
+  <div class="note">
+    <b>ШК</b> — збіг за штрихкодом (найнадійніший). Інші збіги знайдено за назвою; відсоток означає схожість назв. Якщо в обох назвах указано об'єм або вагу, вони мають збігатися.
+    <b>~</b> — ціну перераховано за 1 кг/л. Ринкова ціна — медіана цін знайдених мереж.
+    Сільпо: Хмельницький, вул. Кам'янецька, 122. Metro: Вінниця (у Хмельницькому на zakaz.ua немає). АТБ: Хмельницький, вул. Вінницька, 1/3 (повний каталог).
+  </div>
+</div>
+
+<script>
+const DATA = /*DATA*/null;
+const STORES = [['atb','АТБ'],['silpo','Сільпо'],['metro','Metro']];
+
+// ---------- нормалізація назв ----------
+const TR = {а:'a',б:'b',в:'v',г:'g',ґ:'g',д:'d',е:'e',є:'e',ё:'e',ж:'zh',з:'z',и:'i',і:'i',ї:'i',й:'i',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'h',ц:'ts',ч:'ch',ш:'sh',щ:'sh',ъ:'',ы:'i',ь:'',э:'e',ю:'iu',я:'ia'};
+const STOP = new Set(['ваг','вагов','вагова','ваговий','весов','вес','шт','уп','упак','пак','пакет','тм','ст','скл','пет','пэт','пл','новий','нова','the','and','з','із','та','в','у','для','на','без']);
+const translit = s => s.replace(/[а-яёіїєґ]/g, ch => TR[ch] ?? ch).replace(/ck/g,'k').replace(/c/g,'k').replace(/w/g,'v').replace(/[yj]/g,'i').replace(/ph/g,'f').replace(/x/g,'ks').replace(/q/g,'k').replace(/h/g,'g');
+function tokens(name){
+  const s = name.toLowerCase().replace(/[«»"'’`]/g,'');
+  return [...new Set((s.match(/[a-zа-яёіїєґ]{2,}/g) || []).filter(w => !STOP.has(w) && !/^(г|гр|кг|мл|л|kg|g|ml|l)$/.test(w)).map(w => translit(w).slice(0,4)))];
+}
+// Розмір: повертає {v: значення в г або мл, k:'m'(маса)|'v'(об'єм)}
+function size(text){
+  const m = text.toLowerCase().replace(/(\d),(\d)/g,'$1.$2').match(/(\d+(?:\.\d+)?)\s*(кг|kg|гр|г|g|мл|ml|л|l)(?![a-zа-яіїє])/);
+  if(!m) return null;
+  const v = parseFloat(m[1]), u = m[2];
+  if(u==='кг'||u==='kg') return {v:v*1000,k:'m'};
+  if(u==='г'||u==='гр'||u==='g') return {v,k:'m'};
+  if(u==='л'||u==='l') return {v:v*1000,k:'v'};
+  return {v,k:'v'};
+}
+const bareNums = text => (text.replace(/(\d),(\d)/g,'$1.$2').match(/\d+(?:\.\d+)?/g) || []).map(Number);
+const isWeighted = name => /ваг|вес|на вагу|розвіс/i.test(name);
+
+const packOf = text => { const m = text.toLowerCase().match(/(\d+)\s*(шт|pcs)\b/) || text.toLowerCase().match(/\bх\s*(\d+)\b|(\d+)\s*х\s*\d/); return m ? +(m[1] || m[2]) : 1; };
+function score(p, c){
+  const a = p._tok, b = c._tok || tokens(c.t);
+  if(c.bc){
+    // Штрихкод у АРМ буває переприсвоєний іншому товару: довіряємо, лише якщо назва/розмір не суперечать
+    const cs = size(c.t + ' ' + (c.s||''));
+    const sizeBad = p._size && cs && (p._size.k !== cs.k || Math.abs(p._size.v - cs.v)/cs.v > 0.03);
+    if(!sizeBad && (!a.length || a.some(x => b.includes(x)))) return 1;
+  }
+  if(!a.length || !b.length) return 0;
+  const cp = packOf(c.t + ' ' + (c.s||''));
+  if((cp > 1 && p._pack === 1) || (p._pack > 1 && cp > 1 && cp !== p._pack)) return 0;   // різна кількість штук в упаковці
+  let common = 0;
+  for(const x of a) if(b.includes(x)) common++;
+  const cover = common / a.length;                                            // скільки слів з назви АРМ знайдено
+  if(cover < 0.5 || !(common >= 2 || (a.length === 1 && b.length <= 2))) return 0;
+  let s = (cover + (2*common)/(a.length + b.length)) / 2;
+  const cs = size(c.t + ' ' + (c.s||''));
+  let sizeOk = false;
+  if(p._size && cs){
+    if(p._size.k !== cs.k || Math.abs(p._size.v - cs.v)/cs.v > 0.03) return 0;   // різний об'єм/вага — інший товар
+    s += 0.15; sizeOk = true;
+  } else if(cs && p._nums.some(n => Math.abs(n - cs.v) < 0.01 || Math.abs(n*1000 - cs.v) < 1)){
+    s += 0.15; sizeOk = true;
+  } else if(cs && !p._weighted){
+    s = Math.min(s, 0.6);                                                     // у АРМ розмір не вказано — не впевнені
+  }
+  // Надійний збіг лише коли знайдено ≥75% слів назви АРМ; коротка загальна назва — тільки з підтвердженим розміром
+  if(cover < 0.75 || (a.length <= 2 && !sizeOk && !p._weighted)) s = Math.min(s, 0.6);
+  return Math.min(s, 0.99);
+}
+// Ціна кандидата, приведена до одиниці товару АРМ
+function unitPrice(p, c){
+  if(p._weighted && !c.w){
+    const cs = size(c.t + ' ' + (c.s||''));
+    if(cs && cs.v > 0) return {price: c.p / cs.v * 1000, conv:true};
+    return null;
+  }
+  if(!p._weighted && c.w) return null;
+  return {price:c.p, conv:false};
+}
+
+// ---------- підготовка ----------
+// АТБ: пошук на сайті недоступний, тому кандидатів беремо з повного каталогу через індекс слів
+const atbIndex = new Map();
+DATA.atbCatalog.forEach((c, i) => { c._tok = tokens(c.t); for(const x of c._tok){ if(!atbIndex.has(x)) atbIndex.set(x, []); atbIndex.get(x).push(i); } });
+function atbCandidates(p){
+  const hits = new Map();
+  for(const x of p._tok) for(const i of (atbIndex.get(x) || [])) hits.set(i, (hits.get(i) || 0) + 1);
+  return [...hits].filter(([, n]) => n >= Math.min(2, p._tok.length)).sort((a, b) => b[1] - a[1]).slice(0, 30).map(([i]) => DATA.atbCatalog[i]);
+}
+const rows = DATA.products.map(p => {
+  p._tok = tokens(p.name); p._size = size(p.name); p._nums = bareNums(p.name); p._weighted = isWeighted(p.name); p._pack = packOf(p.name);
+  p.best = {};
+  for(const [k] of STORES){
+    const cands = k === 'atb' ? atbCandidates(p) : [].concat(DATA[k][p.code] || []);
+    let best = null;
+    for(const c of cands){
+      const sc = score(p, c); if(sc <= 0) continue;
+      const up = unitPrice(p, c); if(!up) continue;
+      if(!best || sc > best.sc) best = {...c, bc: c.bc && sc === 1, sc, up: up.price, conv: up.conv};
+    }
+    p.best[k] = best;
+  }
+  return p;
+});
+
+const $ = id => document.getElementById(id);
+const fmt = n => n == null ? '—' : n.toLocaleString('uk-UA',{minimumFractionDigits:2,maximumFractionDigits:2});
+const esc = s => String(s ?? '').replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+$('sub').textContent = `Товарів в АРМ: ${rows.length.toLocaleString('uk-UA')} · ціни мереж оновлено: ${DATA.updated}`;
+[...new Set(rows.map(r => r.cat).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'uk')).forEach(c => $('cat').add(new Option(c, c)));
+
+let view = 'all', sortKey = 'diff', sortDir = -1, limit = 300, current = [];
+function evaluate(){
+  const tol = +$('tol').value/100, mins = +$('mins').value/100, bconly = $('bconly').checked;
+  for(const r of rows){
+    r.use = {}; r.weak = false;
+    for(const [k] of STORES){
+      const b = r.best[k];
+      if(b && (b.bc || (!bconly && b.sc >= mins))) r.use[k] = b;
+    }
+    // Немає надійних збігів — показуємо найкращі слабкі кандидати як «сумнівні»
+    if(!Object.keys(r.use).length){
+      for(const [k] of STORES){ const b = r.best[k]; if(b && b.sc >= 0.4) r.use[k] = b; }
+      r.weak = Object.keys(r.use).length > 0;
+    }
+    const prices = Object.values(r.use).map(b => b.up).sort((a,b)=>a-b);
+    const n = prices.length;
+    r.market = n ? (n % 2 ? prices[(n-1)/2] : (prices[n/2-1] + prices[n/2]) / 2) : null;
+    r.diff = r.market ? (r.price - r.market) / r.market : null;
+    r.cls = r.market == null ? 'na' : r.weak ? 'chk' : r.diff > tol ? 'up' : r.diff < -tol ? 'down' : 'eq';
+  }
+}
+function render(){
+  $('tolv').textContent = $('tol').value; $('minsv').textContent = $('mins').value;
+  evaluate();
+  const q = $('q').value.trim().toLowerCase(), cat = $('cat').value, instock = $('instock').checked;
+  const base = rows.filter(r => (!cat || r.cat === cat) && (!instock || r.qty > 0) && (!q || r.name.toLowerCase().includes(q) || r.code.includes(q)));
+  const cnt = {all: base.length, up:0, down:0, eq:0, chk:0, na:0}; base.forEach(r => cnt[r.cls]++);
+  const T = [['all','Усі товари','t-all'],['up','Ціна вища за ринкову','t-up'],['down','Ціна нижча за ринкову','t-down'],['eq',`У межах ±${$('tol').value}%`,'t-eq'],['chk','Сумнівні — перевірити вручну','t-chk'],['na','Не знайдено в мережах','t-na']];
+  $('tiles').innerHTML = T.map(([k,l,c]) => `<button class="tile ${c} ${view===k?'active':''}" data-v="${k}"><div class="n">${cnt[k].toLocaleString('uk-UA')}</div><div class="l">${l}</div></button>`).join('');
+  current = base.filter(r => view === 'all' || r.cls === view);
+  const val = r => sortKey === 'diff' ? (r.diff ?? -1e9) : ['atb','silpo','metro'].includes(sortKey) ? (r.use[sortKey]?.up ?? -1e9) : r[sortKey];
+  current.sort((a,b) => { const x = val(a), y = val(b); return (typeof x === 'string' ? x.localeCompare(y,'uk') : (x ?? -1e9) - (y ?? -1e9)) * sortDir; });
+  const shown = current.slice(0, limit);
+  $('tb').innerHTML = shown.length ? shown.map(r => `<tr>
+    <td>${esc(r.name)}<div class="code">${esc(r.code)}</div></td>
+    <td>${esc(r.cat)}</td>
+    <td class="num">${r.qty.toLocaleString('uk-UA')}</td>
+    <td class="num"><b>${fmt(r.price)}</b></td>
+    ${STORES.map(([k]) => { const b = r.use[k]; if(!b) return '<td class="st">—</td>';
+      return `<td class="st"><a href="${esc(b.u)}" target="_blank" rel="noopener">${fmt(b.up)}</a>${b.conv?'<span class="lo">~</span>':''}${b.bc?'<span class="bc">ШК</span>':`<span class="lo">${Math.round(b.sc*100)}%</span>`}<span class="m" title="${esc(b.t)} ${esc(b.s||'')}">${esc(b.t)} ${esc(b.s||'')}</span></td>`; }).join('')}
+    <td class="num">${fmt(r.market)}</td>
+    <td class="num">${r.diff == null ? '<span class="pill p-na">н/д</span>' : `<span class="pill p-${r.cls}">${r.diff > 0 ? '+' : ''}${(r.diff*100).toFixed(1)}%</span>`}</td>
+  </tr>`).join('') : '<tr><td colspan="9" class="empty">Нічого не знайдено</td></tr>';
+  $('more').innerHTML = current.length > limit ? `Показано ${limit} з ${current.length}. <a href="#" id="showmore">Показати ще</a>` : '';
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('.tile'); if(t){ view = t.dataset.v; limit = 300; render(); }
+  const th = e.target.closest('th[data-s]'); if(th){ const k = th.dataset.s; sortDir = sortKey === k ? -sortDir : (k==='name'||k==='cat' ? 1 : -1); sortKey = k; render(); }
+  if(e.target.id === 'showmore'){ e.preventDefault(); limit += 500; render(); }
+});
+['q','cat','tol','mins','bconly','instock'].forEach(id => $(id).addEventListener('input', () => { limit = 300; render(); }));
+$('csv').onclick = () => {
+  const h = ['Штрихкод','Назва','Категорія','Залишок','Наша ціна','АТБ','Сільпо','Metro','Ринкова','Різниця %','Група'];
+  const g = {up:'Вища',down:'Нижча',eq:'В межах',chk:'Сумнівний збіг',na:'Не знайдено'};
+  const lines = [h, ...current.map(r => [r.code, r.name, r.cat, r.qty, r.price, ...STORES.map(([k]) => r.use[k]?.up?.toFixed(2) ?? ''), r.market?.toFixed(2) ?? '', r.diff == null ? '' : (r.diff*100).toFixed(1), g[r.cls]])];
+  const csv = '﻿' + lines.map(l => l.map(v => `"${String(v ?? '').replace(/"/g,'""')}"`).join(';')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'})); a.download = 'monitoring_cin.csv'; a.click();
+};
+render();
+</script>
+</body>
+</html>
