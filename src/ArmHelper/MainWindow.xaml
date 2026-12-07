@@ -1,0 +1,47 @@
+<Window x:Class="ArmHelper.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Мій магазин — помічник для ARM"
+        Width="1280" Height="860" MinWidth="900" MinHeight="600"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource Bg}" FontFamily="{StaticResource UiFont}"
+        Foreground="{StaticResource Text}" UseLayoutRounding="True">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="240" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Меню розділів -->
+        <Border Background="White" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0" Padding="12,20">
+            <DockPanel x:Name="NavPanel" LastChildFill="False">
+                <StackPanel DockPanel.Dock="Top" Margin="14,4,14,18">
+                    <TextBlock Text="Мій магазин" FontSize="19" FontWeight="Bold" />
+                    <TextBlock Text="Помічник для ARM Роздріб" FontSize="13" Foreground="{StaticResource Muted}" />
+                </StackPanel>
+
+                <RadioButton x:Name="NavHome" DockPanel.Dock="Top" Style="{StaticResource Nav}" IsChecked="True"
+                             Checked="Nav_Checked" Tag="home" Content="Головна" />
+                <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Checked="Nav_Checked" Tag="receipt"
+                             Content="Прихід товару" />
+                <RadioButton x:Name="NavPrices" DockPanel.Dock="Top" Style="{StaticResource Nav}" Checked="Nav_Checked" Tag="prices">
+                    <DockPanel Width="186">
+                        <Border x:Name="PricesBadge" DockPanel.Dock="Right" Style="{StaticResource Badge}" Visibility="Collapsed">
+                            <TextBlock x:Name="PricesBadgeText" FontSize="13" FontWeight="SemiBold" Foreground="White" />
+                        </Border>
+                        <TextBlock Text="Ціни конкурентів" />
+                    </DockPanel>
+                </RadioButton>
+                <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Checked="Nav_Checked" Tag="names" Content="Назви товарів" />
+                <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Checked="Nav_Checked" Tag="excise" Content="Акцизи (УКТ ЗЕД)" />
+                <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Checked="Nav_Checked" Tag="stock" Content="Мінусові залишки" />
+                <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Checked="Nav_Checked" Tag="settings" Content="Налаштування" />
+
+                <TextBlock x:Name="DbStatus" DockPanel.Dock="Bottom" Margin="14" FontSize="13" LineHeight="20"
+                           Foreground="{StaticResource Muted}" TextWrapping="Wrap" Text="Читаю базу ARM…" />
+            </DockPanel>
+        </Border>
+
+        <ContentControl x:Name="Page" Grid.Column="1" Focusable="False" />
+    </Grid>
+</Window>
