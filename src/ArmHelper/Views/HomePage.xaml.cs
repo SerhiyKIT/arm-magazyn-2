@@ -22,6 +22,8 @@ public partial class HomePage : UserControl
         var s = App.State;
         if (s.Products.Count == 0) return;
         PricesCount.Text = s.Suggestions.Count.ToString();
+        NamesCount.Text = s.NameSuggestions.Count.ToString();
+        ExciseCount.Text = s.ExciseSuggestions.Count.ToString();
         PricesNote.Text = s.LastMarketCheck is { } t
             ? "Порівняно з Сільпо, Metro, Novus " + t.ToString("dd.MM 'о' HH:mm")
             : "Ціни мереж ще не перевірялись. Натисніть, щоб перевірити.";    }

@@ -12,6 +12,8 @@ public sealed class AppState
 
     public List<Product> Products { get; private set; } = new();
     public List<PriceSuggestion> Suggestions { get; private set; } = new();
+    public List<NameSuggestion> NameSuggestions { get; private set; } = new();
+    public List<ExciseSuggestion> ExciseSuggestions { get; private set; } = new();
     public DateTime? LastMarketCheck { get; private set; }
     public string? LoadError { get; private set; }
 
@@ -33,7 +35,9 @@ public sealed class AppState
         try
         {
             LoadError = null;
-            Products = await Task.Run(() => { Arm.RefreshSnapshot(); return Arm.LoadProducts(); });
+            (Products, var excise) = await Task.Run(() => { Arm.RefreshSnapshot(); return (Arm.LoadProducts(), Arm.LoadExcise()); });
+            NameSuggestions = await Task.Run(() => NameAdvisor.CheckAll(Products));
+            ExciseSuggestions = await Task.Run(() => ExciseAdvisor.CheckAll(Products, excise));
             Recalculate();
         }
         catch (Exception e)

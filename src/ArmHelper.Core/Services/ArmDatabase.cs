@@ -85,5 +85,21 @@ public sealed class ArmDatabase
         return list;
     }
 
+    /// <summary>Коди УКТ ЗЕД (Codes_to_codes) і позначки акцизу (Main_etax).</summary>
+    public ExciseData LoadExcise()
+    {
+        using var c = Open();
+        var d = new ExciseData();
+        foreach (DataRow r in Query(c, "SELECT Code, Parent FROM [Codes_to_codes] WHERE Uktzed = 1").Rows)
+        {
+            var product = Convert.ToString(r["Parent"])?.Trim() ?? "";
+            var code = Convert.ToString(r["Code"])?.Trim() ?? "";
+            if (product.Length > 0 && code.Length > 0) d.Uktzed.TryAdd(product, code);
+        }
+        foreach (DataRow r in Query(c, "SELECT Code FROM [Main_etax] WHERE Isetax = 1").Rows)
+            d.Etax.Add(Convert.ToString(r["Code"])?.Trim() ?? "");
+        return d;
+    }
+
     static decimal Dec(object v) => v is DBNull ? 0m : Math.Round(Convert.ToDecimal(v), 3);
 }

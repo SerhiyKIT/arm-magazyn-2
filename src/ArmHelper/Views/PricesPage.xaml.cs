@@ -48,6 +48,7 @@ public partial class PricesPage : UserControl
         var st = App.State;
         Subtitle.Text = st.LastMarketCheck is { } t
             ? $"Перевірено {t:dd.MM.yyyy 'о' HH:mm} · Сільпо, Metro, Novus · АТБ додамо в наступній версії"
+            : _rows.Count > 0 ? "Повну перевірку не завершено, показано те, що встигли знайти · Сільпо, Metro, Novus"
             : "Ціни мереж ще не перевірялись. Натисніть «Перевірити зараз».";
         UpdateCounts();
     }
@@ -114,7 +115,7 @@ public partial class PricesPage : UserControl
         }
         catch (OperationCanceledException)
         {
-            ShowToast("Перевірку зупинено. Попередні дані залишились без змін.", null);
+            ShowToast($"Перевірку зупинено. Показано все, що встигли знайти: {App.State.Suggestions.Count} пропозицій.", null);
         }
         catch (Exception ex)
         {

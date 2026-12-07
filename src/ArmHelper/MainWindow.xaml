@@ -32,8 +32,22 @@
                         <TextBlock Text="Ціни конкурентів" />
                     </DockPanel>
                 </RadioButton>
-                <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Checked="Nav_Checked" Tag="names" Content="Назви товарів" />
-                <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Checked="Nav_Checked" Tag="excise" Content="Акцизи (УКТ ЗЕД)" />
+                <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Checked="Nav_Checked" Tag="names">
+                    <DockPanel Width="186">
+                        <Border x:Name="NamesBadge" DockPanel.Dock="Right" Style="{StaticResource Badge}" Visibility="Collapsed">
+                            <TextBlock x:Name="NamesBadgeText" FontSize="13" FontWeight="SemiBold" Foreground="White" />
+                        </Border>
+                        <TextBlock Text="Назви товарів" />
+                    </DockPanel>
+                </RadioButton>
+                <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Checked="Nav_Checked" Tag="excise">
+                    <DockPanel Width="186">
+                        <Border x:Name="ExciseBadge" DockPanel.Dock="Right" Style="{StaticResource Badge}" Visibility="Collapsed">
+                            <TextBlock x:Name="ExciseBadgeText" FontSize="13" FontWeight="SemiBold" Foreground="White" />
+                        </Border>
+                        <TextBlock Text="Акцизи (УКТ ЗЕД)" />
+                    </DockPanel>
+                </RadioButton>
                 <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Checked="Nav_Checked" Tag="stock" Content="Мінусові залишки" />
                 <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Checked="Nav_Checked" Tag="settings" Content="Налаштування" />
 

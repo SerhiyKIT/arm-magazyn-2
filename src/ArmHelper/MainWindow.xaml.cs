@@ -18,10 +18,8 @@ public partial class MainWindow : Window
             ["prices"] = () => new PricesPage(),
             ["receipt"] = () => new SoonPage("Прихід товару",
                 "Тут можна буде відсканувати QR-код з чека, сфотографувати накладну або відкрити файл накладної. Програма сама знайде товари в ARM, а ви лише перевірите."),
-            ["names"] = () => new SoonPage("Назви товарів",
-                "Тут програма покаже назви з помилками, скороченнями та ВЕЛИКИМИ ЛІТЕРАМИ і запропонує виправлення."),
-            ["excise"] = () => new SoonPage("Акцизи (УКТ ЗЕД)",
-                "Тут будуть товари, яким не вистачає коду УКТ ЗЕД або код схожий на невірний."),
+            ["names"] = ReviewPages.Names,
+            ["excise"] = ReviewPages.Excise,
             ["stock"] = () => new SoonPage("Мінусові залишки",
                 "Тут будуть товари з мінусовим залишком і пропозиція поставити 0."),
             ["settings"] = () => new SoonPage("Налаштування",
@@ -65,8 +63,14 @@ public partial class MainWindow : Window
             var when = s.Arm.SourceChangedAt is { } t ? t.ToString("dd.MM.yyyy HH:mm") : "—";
             DbStatus.Text = $"База ARM: {s.Products.Count} товарів\nОстанні зміни в базі: {when}\nПрограма лише читає копію бази";
         }
-        var n = s.Suggestions.Count;
-        PricesBadge.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
-        PricesBadgeText.Text = n.ToString();
+        Badge(PricesBadge, PricesBadgeText, s.Suggestions.Count);
+        Badge(NamesBadge, NamesBadgeText, s.NameSuggestions.Count);
+        Badge(ExciseBadge, ExciseBadgeText, s.ExciseSuggestions.Count);
+    }
+
+    static void Badge(Border b, TextBlock t, int n)
+    {
+        b.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
+        t.Text = n.ToString();
     }
 }

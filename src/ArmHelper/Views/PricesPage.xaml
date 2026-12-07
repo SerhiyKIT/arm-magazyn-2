@@ -57,7 +57,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="Товар" Width="3*" SortMemberPath="Name">
+                            <DataGridTemplateColumn Header="Товар" Width="*" MinWidth="220" SortMemberPath="Name">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel ToolTip="{Binding Code}">

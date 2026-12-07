@@ -1,0 +1,182 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Media;
+using ArmHelper.Core.Services;
+
+namespace ArmHelper.Views;
+
+public enum ColKind { Bold, Muted, Mono, Edit, Text }
+
+/// <summary>Колонка таблиці виправлень: заголовок, поле FixRow, вигляд, ширина.</summary>
+public sealed record Col(string Header, string Path, ColKind Kind, DataGridLength Width);
+
+/// <summary>
+/// Спільний екран списку виправлень: «таблетки»-фільтри, пошук, галочки, правка пропозиції,
+/// підтвердження перед дією, збереження у файл для Excel. Лише читання ARM.
+/// </summary>
+public partial class ReviewList : UserControl
+{
+    readonly ObservableCollection<FixRow> _rows = new();
+    readonly ListCollectionView _view;
+    string _kind = "all";
+    bool _askAll;
+    string? _lastFile;
+    string _what = "";
+    string _filePrefix = "Список";
+    string[] _csvHeader = Array.Empty<string>();
+    Func<FixRow, string[]> _csvRow = _ => Array.Empty<string>();
+    Func<string> _emptyText = () => "";
+
+    public ReviewList()
+    {
+        InitializeComponent();
+        _view = new ListCollectionView(_rows) { Filter = o => Visible((FixRow)o) };
+        Table.ItemsSource = _view;
+    }
+
+    public void Configure(string title, string subtitle, string note, (string key, string label)[] chips, Col[] cols,
+        string what, string filePrefix, string[] csvHeader, Func<FixRow, string[]> csvRow, Func<string> emptyText)
+    {
+        Head.Text = title; Sub.Text = subtitle; Note.Text = note;
+        _what = what; _filePrefix = filePrefix; _csvHeader = csvHeader; _csvRow = csvRow; _emptyText = emptyText;
+        Note.Visibility = string.IsNullOrEmpty(note) ? Visibility.Collapsed : Visibility.Visible;
+
+        foreach (var (key, label) in chips)
+        {
+            var rb = new RadioButton { Style = (Style)FindResource("Chip"), GroupName = "f" + GetHashCode(), Content = label, Tag = (key, label), IsChecked = key == "all", Margin = new Thickness(0, 0, 10, 8) };
+            rb.Checked += (_, _) => { _kind = key; Refresh(); };
+            Chips.Children.Add(rb);
+        }
+        foreach (var c in cols) Table.Columns.Add(Column(c));
+    }
+
+    DataGridColumn Column(Col c)
+    {
+        FrameworkElementFactory f;
+        if (c.Kind == ColKind.Edit)
+        {
+            f = new FrameworkElementFactory(typeof(TextBox));
+            f.SetValue(StyleProperty, FindResource("Inp"));
+            f.SetBinding(TextBox.TextProperty, new Binding(c.Path) { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
+            f.SetValue(System.Windows.Automation.AutomationProperties.NameProperty, c.Header);
+        }
+        else
+        {
+            f = new FrameworkElementFactory(typeof(TextBlock));
+            f.SetBinding(TextBlock.TextProperty, new Binding(c.Path));
+            f.SetValue(TextBlock.TextWrappingProperty, TextWrapping.Wrap);
+            switch (c.Kind)
+            {
+                case ColKind.Bold: f.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold); break;
+                case ColKind.Muted:
+                    f.SetValue(TextBlock.FontSizeProperty, 14.0);
+                    f.SetValue(TextBlock.ForegroundProperty, FindResource("Muted"));
+                    break;
+                case ColKind.Mono:
+                    f.SetValue(TextBlock.FontFamilyProperty, new FontFamily("Consolas"));
+                    f.SetValue(TextBlock.FontSizeProperty, 14.0);
+                    f.SetValue(TextBlock.ForegroundProperty, FindResource("Muted"));
+                    break;
+            }
+        }
+        return new DataGridTemplateColumn
+        {
+            Header = c.Header, Width = c.Width, SortMemberPath = c.Path,
+            CellTemplate = new DataTemplate { VisualTree = f },
+        };
+    }
+
+    public void SetRows(IEnumerable<FixRow> rows)
+    {
+        _rows.Clear();
+        foreach (var r in rows)
+        {
+            r.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(FixRow.Selected)) UpdateCounts(); };
+            _rows.Add(r);
+        }
+        // Кількість у кожній «таблетці»: «Одиниці (120)».
+        foreach (var rb in Chips.Children.OfType<RadioButton>())
+        {
+            var (key, label) = ((string, string))rb.Tag;
+            var n = key == "all" ? _rows.Count : _rows.Count(r => r.Kind.Split(' ').Contains(key));
+            rb.Content = $"{label} ({n})";
+        }
+        Refresh();
+    }
+
+    bool Visible(FixRow r)
+    {
+        if (_kind != "all" && !r.Kind.Split(' ').Contains(_kind)) return false;
+        var q = Search?.Text.Trim();
+        return string.IsNullOrEmpty(q) || r.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase)
+               || r.New.Contains(q, StringComparison.CurrentCultureIgnoreCase) || r.Code.Contains(q);
+    }
+
+    void Refresh() { _view.Refresh(); UpdateCounts(); }
+
+    void UpdateCounts()
+    {
+        var sel = _rows.Count(r => r.Selected);
+        SelInfo.Text = $"Вибрано: {sel} з {_rows.Count}";
+        AllBtn.Content = $"Зберегти все у файл ({_rows.Count})";
+        SelBtn.Content = $"Зберегти вибране ({sel})";
+        AllBtn.IsEnabled = _rows.Count > 0;
+        SelBtn.IsEnabled = sel > 0;
+        var shown = _view.Cast<FixRow>().ToList();
+        AllBox.IsChecked = shown.Count > 0 && shown.All(r => r.Selected);
+        Empty.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Empty.Text = _rows.Count == 0 ? _emptyText() : "За цим фільтром нічого не знайдено.";
+    }
+
+    void Search_TextChanged(object sender, TextChangedEventArgs e) => Refresh();
+
+    void AllBox_Click(object sender, RoutedEventArgs e)
+    {
+        var v = AllBox.IsChecked == true;
+        foreach (var r in _view.Cast<FixRow>()) r.Selected = v;
+    }
+
+    void AllBtn_Click(object sender, RoutedEventArgs e) => AskFor(true);
+    void SelBtn_Click(object sender, RoutedEventArgs e) => AskFor(false);
+
+    IEnumerable<FixRow> Chosen() => _askAll ? _rows : _rows.Where(r => r.Selected);
+
+    void AskFor(bool all)
+    {
+        _askAll = all;
+        AskTitle.Text = "Зберегти список у файл?";
+        AskText.Text = $"Що зберігаємо: {_what}. Кількість: {Chosen().Count()}.\nУсе буде збережено саме так, як показано в таблиці.";
+        Ask.Visibility = Visibility.Visible;
+    }
+
+    void AskNo_Click(object sender, RoutedEventArgs e) => Ask.Visibility = Visibility.Collapsed;
+
+    void AskYes_Click(object sender, RoutedEventArgs e)
+    {
+        Ask.Visibility = Visibility.Collapsed;
+        var rows = Chosen().ToList();
+        var file = Path.Combine(AppPaths.ExportDir, $"{_filePrefix} {DateTime.Now:yyyy-MM-dd HH-mm}.csv");
+        var sb = new StringBuilder();
+        sb.AppendLine(string.Join(";", _csvHeader.Select(Q)));
+        foreach (var r in rows) sb.AppendLine(string.Join(";", _csvRow(r).Select(Q)));
+        File.WriteAllText(file, sb.ToString(), new UTF8Encoding(true));
+        _lastFile = file;
+        ToastText.Text = $"Збережено {rows.Count} рядків у файл «{Path.GetFileName(file)}». В ARM нічого не змінено.";
+        Toast.Visibility = Visibility.Visible;
+    }
+
+    static string Q(string s) => "\"" + (s ?? "").Replace("\"", "\"\"") + "\"";
+
+    void ToastClose_Click(object sender, RoutedEventArgs e) => Toast.Visibility = Visibility.Collapsed;
+
+    void ToastOpen_Click(object sender, RoutedEventArgs e)
+    {
+        if (_lastFile is not null && File.Exists(_lastFile))
+            Process.Start(new ProcessStartInfo(_lastFile) { UseShellExecute = true });
+    }
+}

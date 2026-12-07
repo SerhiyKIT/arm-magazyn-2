@@ -70,14 +70,14 @@
                 </Button>
                 <Button Style="{StaticResource Tile}" Tag="names" Click="Go_Click">
                     <StackPanel>
-                        <TextBlock Text="Скоро" FontSize="22" FontWeight="Bold" Foreground="{StaticResource Muted}" Margin="0,8,0,6" />
+                        <TextBlock x:Name="NamesCount" Text="…" FontSize="36" FontWeight="Bold" Foreground="{StaticResource Warn}" />
                         <TextBlock Text="Виправити назви" FontSize="18" FontWeight="SemiBold" Margin="0,8,0,0" />
                         <TextBlock Text="Помилки, скорочення, ВЕЛИКІ ЛІТЕРИ" Style="{StaticResource Note}" Margin="0,8,0,0" />
                     </StackPanel>
                 </Button>
                 <Button Style="{StaticResource Tile}" Tag="excise" Click="Go_Click">
                     <StackPanel>
-                        <TextBlock Text="Скоро" FontSize="22" FontWeight="Bold" Foreground="{StaticResource Muted}" Margin="0,8,0,6" />
+                        <TextBlock x:Name="ExciseCount" Text="…" FontSize="36" FontWeight="Bold" Foreground="{StaticResource Warn}" />
                         <TextBlock Text="Перевірити акцизи" FontSize="18" FontWeight="SemiBold" Margin="0,8,0,0" />
                         <TextBlock Text="Немає або невірний код УКТ ЗЕД" Style="{StaticResource Note}" Margin="0,8,0,0" />
                     </StackPanel>
