@@ -104,7 +104,7 @@ public partial class PricesPage : UserControl
         StopBtn.Visibility = Visibility.Visible;
         UpdateCounts();
         var progress = new Progress<(int done, int total)>(p =>
-            CheckBtn.Content = $"Перевіряю мережі… {p.done} з {p.total}");
+            CheckBtn.Content = $"Перевіряю мережі… {p.done * 100 / Math.Max(1, p.total)}%");
         try
         {
             CheckBtn.Content = "Перевіряю мережі…";

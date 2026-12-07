@@ -42,7 +42,7 @@ public sealed class AppSettings
     public decimal BelowAverage { get; set; } = 1m;
 
     /// <summary>Скільки запитів до сайтів мереж робити одночасно.</summary>
-    public int Parallel { get; set; } = 6;
+    public int Parallel { get; set; } = 8;
 
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 

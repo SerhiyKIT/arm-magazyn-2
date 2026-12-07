@@ -22,20 +22,32 @@ static class Http
         return h;
     }
 
-    /// <summary>GET з трьома спробами. null — якщо сайт так і не відповів.</summary>
-    public static async Task<JsonDocument?> GetJsonAsync(HttpClient h, string url, CancellationToken ct)
+    /// <summary>
+    /// GET з кількома спробами і з повагою до обмежень сайту:
+    /// на відповідь 429 («забагато запитів») чекаємо, скільки просить сайт.
+    /// null — якщо сайт так і не відповів.
+    /// </summary>
+    public static async Task<JsonDocument?> GetJsonAsync(HttpClient h, Throttle t, string url, CancellationToken ct)
     {
-        for (var i = 0; i < 3; i++)
+        for (var i = 0; i < 5; i++)
         {
+            TimeSpan wait;
             try
             {
-                using var r = await h.GetAsync(url, ct);
+                using var r = await t.RunAsync(() => h.GetAsync(url, ct), ct);
                 if (r.IsSuccessStatusCode)
                     return await JsonDocument.ParseAsync(await r.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+                if ((int)r.StatusCode == 429)
+                {
+                    wait = r.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(10 * (i + 1));
+                    t.Pause(wait);
+                }
+                else if ((int)r.StatusCode >= 400 && (int)r.StatusCode < 500) return null; // такого запиту не буде
+                else wait = TimeSpan.FromSeconds(2 * (i + 1));
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-            catch { /* мережа — пробуємо ще */ }
-            await Task.Delay(800 * (i + 1), ct);
+            catch { wait = TimeSpan.FromSeconds(2 * (i + 1)); /* мережа — пробуємо ще */ }
+            await Task.Delay(wait, ct);
         }
         return null;
     }
@@ -47,16 +59,54 @@ static class Http
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDecimal() : null;
 }
 
+/// <summary>
+/// Обмежувач запитів до одного сайту: не більше N одночасно, не частіше ніж раз на інтервал,
+/// і загальна пауза, якщо сайт попросив почекати (429).
+/// </summary>
+public sealed class Throttle
+{
+    readonly SemaphoreSlim _slots;
+    readonly TimeSpan _gap;
+    readonly object _lock = new();
+    DateTime _next = DateTime.MinValue;
+
+    public Throttle(int concurrent, TimeSpan gap) { _slots = new(concurrent); _gap = gap; }
+
+    public void Pause(TimeSpan d)
+    {
+        lock (_lock) { var until = DateTime.UtcNow + d; if (until > _next) _next = until; }
+    }
+
+    public async Task<T> RunAsync<T>(Func<Task<T>> f, CancellationToken ct)
+    {
+        await _slots.WaitAsync(ct);
+        try
+        {
+            TimeSpan wait;
+            lock (_lock)
+            {
+                var now = DateTime.UtcNow;
+                var start = _next > now ? _next : now;
+                _next = start + _gap;
+                wait = start - now;
+            }
+            if (wait > TimeSpan.Zero) await Task.Delay(wait, ct);
+            return await f();
+        }
+        finally { _slots.Release(); }
+    }
+}
+
 /// <summary>Сільпо: відкритий API сайту, ціни конкретного магазину.</summary>
 public sealed class SilpoClient : IMarketClient
 {
-    readonly HttpClient _h; readonly string _branch;
-    public SilpoClient(HttpClient h, string branchId) { _h = h; _branch = branchId; }
+    readonly HttpClient _h; readonly Throttle _t; readonly string _branch;
+    public SilpoClient(HttpClient h, Throttle t, string branchId) { _h = h; _t = t; _branch = branchId; }
     public string Chain => Chains.Silpo;
 
     public async Task<MarketPrice?> FindByEanAsync(string ean, CancellationToken ct)
     {
-        using var j = await Http.GetJsonAsync(_h,
+        using var j = await Http.GetJsonAsync(_h, _t,
             $"https://sf-ecom-api.silpo.ua/v1/uk/branches/{_branch}/products?limit=2&search={Uri.EscapeDataString(ean)}", ct);
         if (j is null || !j.RootElement.TryGetProperty("items", out var items)) return null;
         // Сільпо не повертає штрихкод, тому приймаємо лише однозначний збіг — рівно один товар.
@@ -72,13 +122,13 @@ public sealed class SilpoClient : IMarketClient
 /// <summary>zakaz.ua: Metro, Novus та інші мережі цього сервісу.</summary>
 public sealed class ZakazClient : IMarketClient
 {
-    readonly HttpClient _h; readonly string _store;
-    public ZakazClient(HttpClient h, string chain, string storeId) { _h = h; Chain = chain; _store = storeId; }
+    readonly HttpClient _h; readonly Throttle _t; readonly string _store;
+    public ZakazClient(HttpClient h, Throttle t, string chain, string storeId) { _h = h; _t = t; Chain = chain; _store = storeId; }
     public string Chain { get; }
 
     public async Task<MarketPrice?> FindByEanAsync(string ean, CancellationToken ct)
     {
-        using var j = await Http.GetJsonAsync(_h,
+        using var j = await Http.GetJsonAsync(_h, _t,
             $"https://stores-api.zakaz.ua/stores/{_store}/products/search/?per_page=5&q={Uri.EscapeDataString(ean)}", ct);
         if (j is null || !j.RootElement.TryGetProperty("results", out var res)) return null;
         foreach (var it in res.EnumerateArray())
@@ -105,11 +155,15 @@ public sealed class MarketChecker
     public static MarketChecker FromSettings(AppSettings s)
     {
         var h = Http.Create();
+        var silpo = new Throttle(4, TimeSpan.FromMilliseconds(100));
+        // Metro і Novus — один сайт zakaz.ua зі строгим обмеженням (при перевищенні блокує на ~1,5 хв),
+        // тому до нього — ввічливо, приблизно один запит на секунду.
+        var zakaz = new Throttle(1, TimeSpan.FromMilliseconds(1000));
         return new MarketChecker(new IMarketClient[]
         {
-            new SilpoClient(h, s.SilpoBranchId),
-            new ZakazClient(h, Chains.Metro, s.MetroStoreId),
-            new ZakazClient(h, Chains.Novus, s.NovusStoreId),
+            new SilpoClient(h, silpo, s.SilpoBranchId),
+            new ZakazClient(h, zakaz, Chains.Metro, s.MetroStoreId),
+            new ZakazClient(h, zakaz, Chains.Novus, s.NovusStoreId),
             // АТБ блокує прямі запити — буде через вбудований браузер (WebView2) в наступній версії.
         }, s.Parallel);
     }
@@ -118,16 +172,17 @@ public sealed class MarketChecker
     public async Task RunAsync(IReadOnlyList<string> eans, Action<MarketPrice> onFound,
         IProgress<(int done, int total)>? progress, CancellationToken ct)
     {
+        // Кожна мережа перевіряється своїм темпом: швидка не чекає на повільну.
+        // Прогрес — кількість виконаних перевірок (товар × мережа).
         var done = 0;
-        await Parallel.ForEachAsync(eans, new ParallelOptions { MaxDegreeOfParallelism = _parallel, CancellationToken = ct },
+        var total = eans.Count * _clients.Count;
+        await Task.WhenAll(_clients.Select(c => Parallel.ForEachAsync(eans,
+            new ParallelOptions { MaxDegreeOfParallelism = _parallel, CancellationToken = ct },
             async (ean, token) =>
             {
-                foreach (var c in _clients)
-                {
-                    var p = await c.FindByEanAsync(ean, token);
-                    if (p is not null) onFound(p);
-                }
-                progress?.Report((Interlocked.Increment(ref done), eans.Count));
-            });
+                var p = await c.FindByEanAsync(ean, token);
+                if (p is not null) onFound(p);
+                progress?.Report((Interlocked.Increment(ref done), total));
+            })));
     }
 }
