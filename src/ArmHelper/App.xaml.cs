@@ -27,5 +27,30 @@ public partial class App : Application
 
         State = new AppState();
         base.OnStartup(e);
+        if (e.Args.Contains("--check-atb")) _ = CheckAtbOnly(crawl: true);
+        else if (e.Args.Contains("--rematch-atb")) _ = CheckAtbOnly(crawl: false);
+    }
+
+    /// <summary>
+    /// Службовий режим для перевірки: лише збір каталогу АТБ і зіставлення,
+    /// підсумок у файл atb-check.txt у папці даних програми, потім вихід.
+    /// </summary>
+    static async Task CheckAtbOnly(bool crawl)
+    {
+        var log = System.IO.Path.Combine(Core.Services.AppPaths.DataDir, "atb-check.txt");
+        var started = DateTime.Now;
+        try
+        {
+            await State.LoadAsync();
+            var (items, complete) = crawl
+                ? await AtbCrawler.CrawlAsync(new Progress<(int, int)>(_ => { }), CancellationToken.None)
+                : (new List<Core.Services.CatalogItem>(), false); // лише заново зіставити вже зібраний каталог
+            await State.ApplyAtbCatalogAsync(items, complete);
+            System.IO.File.WriteAllText(log,
+                $"Каталог АТБ: {items.Count} товарів, повністю: {complete}, хвилин: {(DateTime.Now - started).TotalMinutes:0.0}\n" +
+                $"Знайдено наших товарів за назвою: {State.AtbMatched}\nПропозицій цін усього: {State.Suggestions.Count}\n");
+        }
+        catch (Exception ex) { System.IO.File.WriteAllText(log, "Помилка: " + ex); }
+        Current.Shutdown();
     }
 }

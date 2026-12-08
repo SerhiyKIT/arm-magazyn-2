@@ -7,7 +7,7 @@ namespace ArmHelper;
 public sealed class AppState
 {
     public AppSettings Settings { get; }
-    public ArmDatabase Arm { get; }
+    public ArmDatabase Arm { get; private set; }
     public AppStore Store { get; }
 
     public List<Product> Products { get; private set; } = new();
@@ -47,13 +47,51 @@ public sealed class AppState
         Changed?.Invoke();
     }
 
+    /// <summary>Застосовує збережені налаштування: правило ціни, мережі, а за потреби — інший файл бази ARM.</summary>
+    public async Task ApplySettingsAsync(bool reloadDatabase)
+    {
+        if (reloadDatabase)
+        {
+            Arm = new ArmDatabase(Settings.ArmDatabasePath);
+            await LoadAsync();
+            return;
+        }
+        Recalculate();
+        Changed?.Invoke();
+    }
+
     public void Recalculate()
     {
         LastMarketCheck = Store.LastCheck();
         Suggestions = new PriceAdvisor(Settings.MinMarkupPercent, Settings.BelowAverage)
-            .SuggestAll(Products, Store.LoadPrices())
+            .SuggestAll(Products, Store.LoadPrices().Where(m => Settings.IsEnabled(m.Chain)))
             .OrderBy(s => s.Kind).ThenBy(s => s.Product.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
+    }
+
+    /// <summary>Скільки товарів АТБ знайдено за назвою під час останнього зіставлення.</summary>
+    public int AtbMatched { get; private set; }
+
+    /// <summary>
+    /// Зберігає зібраний каталог АТБ і заново зіставляє його з нашими товарами за назвою.
+    /// Беремо каталог не старший за 7 днів, тож і перервана перевірка доповнює попередню.
+    /// </summary>
+    public async Task ApplyAtbCatalogAsync(IReadOnlyCollection<CatalogItem> items, bool complete)
+    {
+        var now = DateTime.Now;
+        var matched = await Task.Run(() =>
+        {
+            lock (_saveGate)
+            {
+                if (items.Count > 0) Store.SaveCatalog(Chains.Atb, items, now, complete);
+                var prices = NameMatcher.MatchAll(Products, Store.LoadCatalog(Chains.Atb, now.AddDays(-7)), Chains.Atb, now);
+                Store.ReplaceChainPrices(Chains.Atb, prices);
+                return prices.Count;
+            }
+        });
+        AtbMatched = matched;
+        Recalculate();
+        Changed?.Invoke();
     }
 
     /// <summary>Перевіряє ціни всіх товарів зі штрихкодом у мережах.</summary>

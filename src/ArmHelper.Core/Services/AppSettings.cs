@@ -44,6 +44,17 @@ public sealed class AppSettings
     /// <summary>Скільки запитів до сайтів мереж робити одночасно.</summary>
     public int Parallel { get; set; } = 8;
 
+    /// <summary>З якими мережами порівнювати ціни (коди з <see cref="Models.Chains"/>).</summary>
+    public List<string> EnabledChains { get; set; } = new(Models.Chains.All);
+
+    public bool IsEnabled(string chain) => EnabledChains.Contains(chain);
+
+    /// <summary>Який ШІ використовувати: "gemini" (типово, безкоштовний ключ) або "claude".</summary>
+    public string AiProvider { get; set; } = "gemini";
+
+    /// <summary>Великий текст в усій програмі (для зручності за касою).</summary>
+    public bool BigText { get; set; }
+
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
     public static AppSettings Load()

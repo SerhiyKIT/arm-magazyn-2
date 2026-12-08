@@ -19,7 +19,72 @@ public sealed class AppStore
               url TEXT, checked_at TEXT NOT NULL, PRIMARY KEY(code, chain));
             CREATE TABLE IF NOT EXISTS market_check(
               id INTEGER PRIMARY KEY AUTOINCREMENT, finished_at TEXT NOT NULL, products INTEGER, found INTEGER);
+            CREATE TABLE IF NOT EXISTS chain_catalog(
+              chain TEXT NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL, price REAL NOT NULL,
+              by_weight INTEGER NOT NULL, seen_at TEXT NOT NULL, PRIMARY KEY(chain, url));
             """);
+    }
+
+    /// <summary>
+    /// Зберігає зібраний каталог мережі (АТБ). Якщо обхід пройшов повністю (<paramref name="complete"/>),
+    /// товари, яких більше немає на сайті, прибираються.
+    /// </summary>
+    public void SaveCatalog(string chain, IReadOnlyCollection<CatalogItem> items, DateTime seenAt, bool complete)
+    {
+        using var c = Open();
+        using var tx = c.BeginTransaction();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO chain_catalog(chain, url, title, price, by_weight, seen_at) VALUES($ch,$u,$t,$p,$w,$at)
+            ON CONFLICT(chain, url) DO UPDATE SET title=$t, price=$p, by_weight=$w, seen_at=$at
+            """;
+        cmd.Parameters.AddWithValue("$ch", chain);
+        cmd.Parameters.AddWithValue("$at", seenAt.ToString("o"));
+        var pu = cmd.Parameters.Add("$u", SqliteType.Text);
+        var pt = cmd.Parameters.Add("$t", SqliteType.Text);
+        var pp = cmd.Parameters.Add("$p", SqliteType.Real);
+        var pw = cmd.Parameters.Add("$w", SqliteType.Integer);
+        foreach (var it in items)
+        {
+            pu.Value = it.Url; pt.Value = it.Title; pp.Value = (double)it.Price; pw.Value = it.ByWeight ? 1 : 0;
+            cmd.ExecuteNonQuery();
+        }
+        if (complete && items.Count > 0)
+        {
+            using var del = c.CreateCommand();
+            del.CommandText = "DELETE FROM chain_catalog WHERE chain=$ch AND seen_at<$at";
+            del.Parameters.AddWithValue("$ch", chain);
+            del.Parameters.AddWithValue("$at", seenAt.ToString("o"));
+            del.ExecuteNonQuery();
+        }
+        tx.Commit();
+    }
+
+    /// <summary>Каталог мережі, зібраний не раніше ніж <paramref name="since"/>.</summary>
+    public List<CatalogItem> LoadCatalog(string chain, DateTime since)
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT title, price, url, by_weight FROM chain_catalog WHERE chain=$ch AND seen_at>=$s";
+        cmd.Parameters.AddWithValue("$ch", chain);
+        cmd.Parameters.AddWithValue("$s", since.ToString("o"));
+        using var r = cmd.ExecuteReader();
+        var list = new List<CatalogItem>();
+        while (r.Read()) list.Add(new CatalogItem(r.GetString(0), (decimal)r.GetDouble(1), r.GetString(2), r.GetInt64(3) == 1));
+        return list;
+    }
+
+    /// <summary>Замінює всі ціни однієї мережі (для АТБ, де збіги перераховуються щоразу).</summary>
+    public void ReplaceChainPrices(string chain, IEnumerable<MarketPrice> prices)
+    {
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "DELETE FROM market_price WHERE chain=$ch";
+            cmd.Parameters.AddWithValue("$ch", chain);
+            cmd.ExecuteNonQuery();
+        }
+        SavePrices(prices);
     }
 
     SqliteConnection Open() { var c = new SqliteConnection(_cs); c.Open(); return c; }

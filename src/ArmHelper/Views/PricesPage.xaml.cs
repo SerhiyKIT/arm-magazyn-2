@@ -30,7 +30,7 @@ public partial class PricesPage : UserControl
         Table.ItemsSource = _view;
         var st = App.State.Settings;
         RuleNote.Text = $"Найнижча ціна серед мереж виділена. Пропозиція: на {st.BelowAverage:0.##} ₴ нижче середньої ціни мереж (з копійками ,90), " +
-                        $"але не нижче закупки + {st.MinMarkupPercent:0.##}%. Порівнюються лише товари зі штрихкодом, точний збіг. " +
+                        $"але не нижче закупки + {st.MinMarkupPercent:0.##}%. Сільпо, Metro і Novus — точний збіг за штрихкодом; АТБ штрихкодів не показує, тому товар шукається за назвою і фасуванням. " +
                         "Наведіть мишу на ціну мережі, щоб побачити, який саме товар знайдено.";
         App.State.Changed += () => Dispatcher.Invoke(Reload);
         Reload();
@@ -47,8 +47,8 @@ public partial class PricesPage : UserControl
         }
         var st = App.State;
         Subtitle.Text = st.LastMarketCheck is { } t
-            ? $"Перевірено {t:dd.MM.yyyy 'о' HH:mm} · Сільпо, Metro, Novus · АТБ додамо в наступній версії"
-            : _rows.Count > 0 ? "Повну перевірку не завершено, показано те, що встигли знайти · Сільпо, Metro, Novus"
+            ? $"Перевірено {t:dd.MM.yyyy 'о' HH:mm} · Сільпо, Metro, Novus за штрихкодом · АТБ за назвою"
+            : _rows.Count > 0 ? "Повну перевірку не завершено, показано те, що встигли знайти · Сільпо, Metro, Novus, АТБ"
             : "Ціни мереж ще не перевірялись. Натисніть «Перевірити зараз».";
         UpdateCounts();
     }
@@ -104,14 +104,36 @@ public partial class PricesPage : UserControl
         CheckBtn.IsEnabled = false;
         StopBtn.Visibility = Visibility.Visible;
         UpdateCounts();
-        var progress = new Progress<(int done, int total)>(p =>
-            CheckBtn.Content = $"Перевіряю мережі… {p.done * 100 / Math.Max(1, p.total)}%");
+        int net = 0, atb = 0; bool atbRunning = App.State.Settings.IsEnabled(Chains.Atb);
+        void Show() => CheckBtn.Content = atbRunning
+            ? $"Перевіряю… мережі {net}% · АТБ {atb}%"
+            : $"Перевіряю мережі… {net}%";
+        var progress = new Progress<(int done, int total)>(p => { net = p.done * 100 / Math.Max(1, p.total); Show(); });
+        var atbProgress = new Progress<(int done, int total)>(p => { atb = p.done * 100 / Math.Max(1, p.total); Show(); });
+        string? atbError = null;
         try
         {
             CheckBtn.Content = "Перевіряю мережі…";
             await App.State.LoadAsync(); // свіжа копія бази ARM
-            await App.State.CheckMarketAsync(progress, _cts.Token);
-            ShowToast($"Готово. Пропозицій змін ціни: {App.State.Suggestions.Count}.", null);
+            var ct = _cts.Token;
+            // АТБ збирається паралельно у вбудованому браузері; його помилка не зупиняє інші мережі.
+            async Task Atb()
+            {
+                try
+                {
+                    var (items, complete) = await AtbCrawler.CrawlAsync(atbProgress, ct);
+                    await App.State.ApplyAtbCatalogAsync(items, complete);
+                }
+                catch (Exception ex) { atbError = ex.Message; }
+                finally { atbRunning = false; Show(); }
+            }
+            var atbTask = atbRunning ? Atb() : Task.CompletedTask;
+            try { await App.State.CheckMarketAsync(progress, ct); }
+            finally { await atbTask; }
+            var atbNote = !App.State.Settings.IsEnabled(Chains.Atb) ? ""
+                : atbError is null ? $" АТБ: знайдено за назвою {App.State.AtbMatched} товарів."
+                : $"\nАТБ не перевірено: {atbError}.";
+            ShowToast($"Готово. Пропозицій змін ціни: {App.State.Suggestions.Count}." + atbNote, null);
         }
         catch (OperationCanceledException)
         {

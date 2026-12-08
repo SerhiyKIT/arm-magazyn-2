@@ -159,13 +159,12 @@ public sealed class MarketChecker
         // Metro і Novus — один сайт zakaz.ua зі строгим обмеженням (при перевищенні блокує на ~1,5 хв),
         // тому до нього — ввічливо, приблизно один запит на секунду.
         var zakaz = new Throttle(1, TimeSpan.FromMilliseconds(1000));
-        return new MarketChecker(new IMarketClient[]
-        {
-            new SilpoClient(h, silpo, s.SilpoBranchId),
-            new ZakazClient(h, zakaz, Chains.Metro, s.MetroStoreId),
-            new ZakazClient(h, zakaz, Chains.Novus, s.NovusStoreId),
-            // АТБ блокує прямі запити — буде через вбудований браузер (WebView2) в наступній версії.
-        }, s.Parallel);
+        var clients = new List<IMarketClient>();
+        if (s.IsEnabled(Chains.Silpo)) clients.Add(new SilpoClient(h, silpo, s.SilpoBranchId));
+        if (s.IsEnabled(Chains.Metro)) clients.Add(new ZakazClient(h, zakaz, Chains.Metro, s.MetroStoreId));
+        if (s.IsEnabled(Chains.Novus)) clients.Add(new ZakazClient(h, zakaz, Chains.Novus, s.NovusStoreId));
+        // АТБ блокує прямі запити, тому збирається окремо у вбудованому браузері (AtbCrawler у програмі).
+        return new MarketChecker(clients, s.Parallel);
     }
 
     /// <summary>Перевіряє товари; кожен знайдений результат одразу віддає в onFound.</summary>

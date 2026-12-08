@@ -22,8 +22,7 @@ public partial class MainWindow : Window
             ["excise"] = ReviewPages.Excise,
             ["stock"] = () => new SoonPage("Мінусові залишки",
                 "Тут будуть товари з мінусовим залишком і пропозиція поставити 0."),
-            ["settings"] = () => new SoonPage("Налаштування",
-                "Шлях до бази ARM, магазини мереж для порівняння, ключ ШІ. Поки що налаштування лежать у файлі settings.json у папці програми."),
+            ["settings"] = () => new SettingsPage(),
         };
         App.State.Changed += () => Dispatcher.Invoke(UpdateStatus);
         Loaded += async (_, _) => { Show("home"); await App.State.LoadAsync(); };
@@ -53,6 +52,8 @@ public partial class MainWindow : Window
     void UpdateStatus()
     {
         var s = App.State;
+        var k = s.Settings.BigText ? 1.15 : 1.0;
+        ((FrameworkElement)Content).LayoutTransform = new System.Windows.Media.ScaleTransform(k, k);
         if (s.LoadError is not null)
         {
             DbStatus.Text = "Базу ARM не прочитано:\n" + s.LoadError;
