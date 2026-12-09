@@ -62,7 +62,9 @@ public partial class MainWindow : Window
         else
         {
             var when = s.Arm.SourceChangedAt is { } t ? t.ToString("dd.MM.yyyy HH:mm") : "—";
-            DbStatus.Text = $"База ARM: {s.Products.Count} товарів\nОстанні зміни в базі: {when}\nПрограма лише читає копію бази";
+            DbStatus.Text = s.ExportInfo is { } ex
+                ? $"Товарів: {s.Products.Count}\n{ex}\nПрограма лише читає файли ARM"
+                : $"База ARM: {s.Products.Count} товарів\nОстанні зміни в базі: {when}\nПрограма лише читає копію бази";
         }
         Badge(PricesBadge, PricesBadgeText, s.Suggestions.Count);
         Badge(NamesBadge, NamesBadgeText, s.NameSuggestions.Count);

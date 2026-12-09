@@ -26,6 +26,12 @@ public sealed class AppSettings
     /// <summary>Справжня база каси ARM. Програма її лише копіює, ніколи не відкриває на запис.</summary>
     public string ArmDatabasePath { get; set; } = @"C:\ARM Roznica\local_mdb\local.mdb";
 
+    /// <summary>
+    /// Необов'язково: файл «Експорт номенклатури» з ARM (XLS). Він робиться з сервера ARM і свіжіший
+    /// за копію бази каси, тому товари й ціни беруться з нього.
+    /// </summary>
+    public string? ArmExportPath { get; set; }
+
     /// <summary>Сільпо, Хмельницький, вул. Кам'янецька, 122.</summary>
     public string SilpoBranchId { get; set; } = "1edb7331-f27b-6f98-ab5b-0f7f0c3d0cd0";
 

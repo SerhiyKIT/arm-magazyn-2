@@ -73,6 +73,14 @@
                     </DockPanel>
                     <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Margin="0,8,0,0"
                                Text="Програма ніколи не змінює цей файл: вона робить його копію і читає лише копію. Запис змін в ARM з'явиться пізніше, разом з резервною копією перед кожним записом." />
+                    <TextBlock Text="Файл експорту з ARM (необов'язково)" Style="{StaticResource Note}" Margin="0,14,0,6" />
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Прибрати" Margin="10,0,0,0" Click="ClearExport_Click" />
+                        <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Вибрати файл…" Margin="10,0,0,0" Click="BrowseExport_Click" />
+                        <TextBox x:Name="ExportPath" Style="{StaticResource Inp}" MinHeight="44" FontFamily="Consolas" TextChanged="Any_Changed" />
+                    </DockPanel>
+                    <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Margin="0,8,0,0"
+                               Text="В ARM: Сервіс → Експорт → номенклатура в XLS. Експорт робиться з сервера ARM, тому він свіжіший за базу каси: якщо файл вказано, товари, назви й ціни програма бере з нього. Зробіть новий експорт у ту саму папку з тією ж назвою, і програма підхопить його після «Зберегти» або перезапуску." />
                     <TextBlock Text="Розмір тексту:" FontSize="16" Margin="0,14,0,6" />
                     <WrapPanel>
                         <RadioButton x:Name="TextNormal" Style="{StaticResource Chip}" GroupName="ts" Margin="0,0,10,0" Content="Звичайний" Checked="Any_Changed" />

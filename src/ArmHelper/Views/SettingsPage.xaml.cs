@@ -37,6 +37,7 @@ public partial class SettingsPage : UserControl
         Markup.Text = s.MinMarkupPercent.ToString("0.##", CultureInfo.CurrentCulture);
         Below.Text = s.BelowAverage.ToString("0.##", CultureInfo.CurrentCulture);
         DbPath.Text = s.ArmDatabasePath;
+        ExportPath.Text = s.ArmExportPath ?? "";
         (s.BigText ? TextBig : TextNormal).IsChecked = true;
         (s.AiProvider == AiKeyCheck.Claude ? AiClaude : AiGemini).IsChecked = true;
         LoadKey(s.AiProvider == AiKeyCheck.Claude ? AiKeyCheck.Claude : AiKeyCheck.Gemini);
@@ -117,6 +118,14 @@ public partial class SettingsPage : UserControl
         if (dlg.ShowDialog() == true) DbPath.Text = dlg.FileName;
     }
 
+    void BrowseExport_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog { Title = "Файл експорту номенклатури з ARM", Filter = "Excel (*.xls;*.xlsx)|*.xls;*.xlsx|Усі файли|*.*" };
+        if (dlg.ShowDialog() == true) ExportPath.Text = dlg.FileName;
+    }
+
+    void ClearExport_Click(object sender, RoutedEventArgs e) => ExportPath.Text = "";
+
     void Any_Changed(object sender, RoutedEventArgs e) => Dirty();
 
     void Dirty() { if (!_loading && SavedMsg is not null) { SavedMsg.Text = ""; } }
@@ -142,8 +151,13 @@ public partial class SettingsPage : UserControl
         }
         catch (Exception ex) { Fail(ex.Message); return; }
 
+        var export = ExportPath.Text.Trim();
+        if (export.Length > 0 && !File.Exists(export)) { Fail("Файл експорту не знайдено за цим шляхом."); return; }
+
         var s = App.State.Settings;
-        var dbChanged = !string.Equals(s.ArmDatabasePath, path, StringComparison.OrdinalIgnoreCase);
+        var dbChanged = !string.Equals(s.ArmDatabasePath, path, StringComparison.OrdinalIgnoreCase)
+                        || !string.Equals(s.ArmExportPath ?? "", export, StringComparison.OrdinalIgnoreCase);
+        s.ArmExportPath = export.Length > 0 ? export : null;
         s.MinMarkupPercent = markup;
         s.BelowAverage = below;
         s.ArmDatabasePath = path;

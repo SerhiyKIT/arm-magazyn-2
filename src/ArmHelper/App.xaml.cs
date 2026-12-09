@@ -47,6 +47,7 @@ public partial class App : Application
                 : (new List<Core.Services.CatalogItem>(), false); // лише заново зіставити вже зібраний каталог
             await State.ApplyAtbCatalogAsync(items, complete);
             System.IO.File.WriteAllText(log,
+                $"Товарів: {State.Products.Count} ({State.ExportInfo ?? "копія бази каси"}){(State.LoadError is { } le ? ", помилка: " + le : "")}\n" +
                 $"Каталог АТБ: {items.Count} товарів, повністю: {complete}, хвилин: {(DateTime.Now - started).TotalMinutes:0.0}\n" +
                 $"Знайдено наших товарів за назвою: {State.AtbMatched}\nПропозицій цін усього: {State.Suggestions.Count}\n" +
                 $"Назв з мереж: {State.NameSuggestions.Count(n => n.Issues.HasFlag(Core.Services.NameIssue.FromChain))}\n" +

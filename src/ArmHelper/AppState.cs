@@ -1,3 +1,4 @@
+using System.IO;
 using ArmHelper.Core.Models;
 using ArmHelper.Core.Services;
 
@@ -16,6 +17,9 @@ public sealed class AppState
     public List<ExciseSuggestion> ExciseSuggestions { get; private set; } = new();
     public DateTime? LastMarketCheck { get; private set; }
     public string? LoadError { get; private set; }
+
+    /// <summary>Звідки взято товари, якщо з файлу експорту ARM (null — з копії бази каси).</summary>
+    public string? ExportInfo { get; private set; }
 
     public event Action? Changed;
 
@@ -36,6 +40,16 @@ public sealed class AppState
         {
             LoadError = null;
             (Products, var excise) = await Task.Run(() => { Arm.RefreshSnapshot(); return (Arm.LoadProducts(), Arm.LoadExcise()); });
+            ExportInfo = null;
+            // Свіжий експорт з сервера ARM, якщо вказано: товари, назви й ціни беремо з нього,
+            // категорії й акцизи — з копії бази каси.
+            if (Settings.ArmExportPath is { Length: > 0 } exp && File.Exists(exp))
+            {
+                var fromExport = await Task.Run(() => ArmExport.Load(exp));
+                var cats = Products.GroupBy(p => p.Code).ToDictionary(g => g.Key, g => g.First().Category);
+                Products = fromExport.Select(p => p with { Category = cats.GetValueOrDefault(p.Code, "") }).ToList();
+                ExportInfo = $"Експорт з ARM від {File.GetLastWriteTime(exp):dd.MM.yyyy HH:mm}";
+            }
             ExciseSuggestions = await Task.Run(() => ExciseAdvisor.CheckAll(Products, excise));
             Recalculate();
         }
