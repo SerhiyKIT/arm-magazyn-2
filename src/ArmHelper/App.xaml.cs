@@ -48,7 +48,10 @@ public partial class App : Application
             await State.ApplyAtbCatalogAsync(items, complete);
             System.IO.File.WriteAllText(log,
                 $"Каталог АТБ: {items.Count} товарів, повністю: {complete}, хвилин: {(DateTime.Now - started).TotalMinutes:0.0}\n" +
-                $"Знайдено наших товарів за назвою: {State.AtbMatched}\nПропозицій цін усього: {State.Suggestions.Count}\n");
+                $"Знайдено наших товарів за назвою: {State.AtbMatched}\nПропозицій цін усього: {State.Suggestions.Count}\n" +
+                $"Назв з мереж: {State.NameSuggestions.Count(n => n.Issues.HasFlag(Core.Services.NameIssue.FromChain))}\n" +
+                string.Join("\n", State.NameSuggestions.Where(n => n.Issues.HasFlag(Core.Services.NameIssue.FromChain))
+                    .OrderBy(_ => Random.Shared.Next()).Take(40).Select(n => $"{n.Product.Name} -> {n.Suggested} ({n.Reason})")));
         }
         catch (Exception ex) { System.IO.File.WriteAllText(log, "Помилка: " + ex); }
         Current.Shutdown();

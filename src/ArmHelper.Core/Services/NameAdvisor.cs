@@ -12,7 +12,8 @@ public enum NameIssue
     Units = 4,       // одиниці виміру записані по-різному
     Russian = 8,     // російські літери/слова
     CodeInName = 16, // штрихкод чи код УКТ ЗЕД у назві
-    LeadingMark = 32,// знак на початку назви (-, *, ^ …) — можливо, ваша позначка
+    LeadingMark = 32,// знак на початку назви (-, *, ^ …)
+    FromChain = 64,  // коротка, неінформативна чи не українською — є краща назва з мережі
 }
 
 public sealed record NameSuggestion(Product Product, string Suggested, NameIssue Issues, string Reason);
@@ -74,8 +75,69 @@ public static partial class NameAdvisor
     }
 
     public static List<NameSuggestion> CheckAll(IEnumerable<Product> products) =>
-        products.Select(Check).Where(x => x is not null).Select(x => x!)
-            .OrderBy(x => x.Product.Name.Trim(), StringComparer.CurrentCultureIgnoreCase).ToList();
+        CheckAll(products, Array.Empty<MarketPrice>());
+
+    /// <summary>
+    /// Перевірка всіх назв. Якщо товар знайдено в мережі за штрихкодом (Сільпо, Metro, Novus),
+    /// а наша назва коротка, без фасування чи не українською, пропонуємо назву мережі
+    /// (теж очищену за правилами). АТБ не враховується: там збіг лише за назвою.
+    /// </summary>
+    public static List<NameSuggestion> CheckAll(IEnumerable<Product> products, IEnumerable<MarketPrice> market)
+    {
+        var titles = market.Where(m => m.Chain != Chains.Atb && !string.IsNullOrWhiteSpace(m.Title))
+            .GroupBy(m => Ean.Normalize(m.Code))
+            .ToDictionary(g => g.Key, g => g.ToList());
+        var list = new List<NameSuggestion>();
+        foreach (var p in products)
+        {
+            var rule = Check(p);
+            if (titles.TryGetValue(Ean.Normalize(p.Code), out var found) && FromChain(p, rule, found) is { } better)
+                list.Add(better);
+            else if (rule is not null)
+                list.Add(rule);
+        }
+        return list.OrderBy(x => x.Product.Name.Trim(), StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    [GeneratedRegex(@"(?<!\p{L})\p{L}{2,}(?:ый|ая|ое|ые)(?!\p{L})|(?<!\p{L})(?:с|со|и)(?=\s)", RegexOptions.IgnoreCase)]
+    private static partial Regex RussianWords();
+
+    /// <summary>Чому наша назва гірша за назву мережі; null — наша назва нормальна.</summary>
+    public static string? Weakness(string ours, string theirs)
+    {
+        var words = Word().Matches(ours).Count(m => m.Value.Length >= 3);
+        if (RussianLetters().IsMatch(ours) || RussianWords().Matches(ours).Count >= 2) return "не українською";
+        if (NameMatcher.Size(ours) is null && NameMatcher.Size(theirs) is not null) return "без фасування";
+        if (words < 3 || ours.Trim().Length < 15) return "закоротка";
+        return null;
+    }
+
+    static NameSuggestion? FromChain(Product p, NameSuggestion? rule, List<MarketPrice> found)
+    {
+        // Найкраща назва мережі: українською, не ВЕЛИКИМИ, найповніша.
+        var best = found
+            .Select(m => (m, clean: Check(new Product(p.Code, m.Title, 0, 0, 0, false, ""))?.Suggested ?? m.Title.Trim()))
+            .Where(x => !RussianLetters().IsMatch(x.clean) && RussianWords().Matches(x.clean).Count < 2)
+            .OrderByDescending(x => x.m.Chain == Chains.Silpo).ThenByDescending(x => x.clean.Length)
+            .FirstOrDefault();
+        if (best.m is null) return null;
+        var ours = rule?.Suggested ?? p.Name;
+        if (Weakness(ours, best.clean) is not { } why) return null;
+        if (string.Equals(ours.Trim(), best.clean, StringComparison.CurrentCultureIgnoreCase)) return null;
+        // Російські слова в новій назві вже виправлено, тож окремо їх не згадуємо.
+        var other = (rule?.Issues ?? NameIssue.None) & ~NameIssue.Russian;
+        var issues = other | NameIssue.FromChain;
+        if (RussianLetters().IsMatch(p.Name)) issues |= NameIssue.Russian; // щоб фільтр «Російські» їх показував
+        var reason = $"Назва {why} — запропоновано назву з {Chains.Title(best.m.Chain)} (той самий штрихкод)";
+        // Якщо в назвах немає жодного спільного слова, можливо, в ARM у товару чужий штрихкод.
+        var oursTokens = NameMatcher.Tokens(p.Name);
+        var theirs = NameMatcher.Tokens(best.clean);
+        if (oursTokens.Any(t => t.Length >= 4) && !oursTokens.Any(t => theirs.Any(u =>
+                t == u || (t.Length >= 4 && u.Length >= 4 && (t.StartsWith(u) || u.StartsWith(t))))))
+            reason = "Увага: назви зовсім різні, перевірте штрихкод товару. " + reason;
+        if (other != NameIssue.None) reason += "; " + Describe(other);
+        return new NameSuggestion(p, best.clean, issues, reason);
+    }
 
     /// <summary>Чи написано назву переважно ВЕЛИКИМИ кириличними літерами.</summary>
     public static bool IsShouting(string s)

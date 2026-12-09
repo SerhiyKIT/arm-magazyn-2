@@ -36,7 +36,6 @@ public sealed class AppState
         {
             LoadError = null;
             (Products, var excise) = await Task.Run(() => { Arm.RefreshSnapshot(); return (Arm.LoadProducts(), Arm.LoadExcise()); });
-            NameSuggestions = await Task.Run(() => NameAdvisor.CheckAll(Products));
             ExciseSuggestions = await Task.Run(() => ExciseAdvisor.CheckAll(Products, excise));
             Recalculate();
         }
@@ -63,8 +62,11 @@ public sealed class AppState
     public void Recalculate()
     {
         LastMarketCheck = Store.LastCheck();
+        var market = Store.LoadPrices();
+        // Назви теж залежать від цін мереж: знайдений за штрихкодом товар дає кращу назву.
+        NameSuggestions = NameAdvisor.CheckAll(Products, market);
         Suggestions = new PriceAdvisor(Settings.MinMarkupPercent, Settings.BelowAverage)
-            .SuggestAll(Products, Store.LoadPrices().Where(m => Settings.IsEnabled(m.Chain)))
+            .SuggestAll(Products, market.Where(m => Settings.IsEnabled(m.Chain)))
             .OrderBy(s => s.Kind).ThenBy(s => s.Product.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
     }

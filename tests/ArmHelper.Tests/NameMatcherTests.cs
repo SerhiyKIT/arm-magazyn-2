@@ -1,4 +1,5 @@
 using ArmHelper.Core.Services;
+using ArmHelper.Core.Models;
 using Xunit;
 
 namespace ArmHelper.Tests;
@@ -99,4 +100,35 @@ public class SecretStoreTests
         SecretStore.Delete(name);
         Assert.Null(SecretStore.Load(name));
     }
+}
+
+public class ChainNameTests
+{
+    static Product P(string name) => new("4820000000017", name, 10, 20, 1, false, "");
+    static MarketPrice M(string chain, string title) => new("4820000000017", chain, title, 20, "", DateTime.Now);
+
+    [Fact]
+    public void ShortNameGetsChainName()
+    {
+        var s = NameAdvisor.CheckAll(new[] { P("йогурт галичина") }, new[] { M(Chains.Silpo, "Йогурт Галичина полуниця 2,2% 300г") }).Single();
+        Assert.Equal("Йогурт Галичина полуниця 2,2% 300 г", s.Suggested);
+        Assert.True(s.Issues.HasFlag(NameIssue.FromChain));
+    }
+
+    [Fact]
+    public void RussianNameGetsChainName()
+    {
+        var s = NameAdvisor.CheckAll(new[] { P("Напиток безалкогольный сильногазированный Фанта 0,5 л") },
+            new[] { M(Chains.Novus, "Напій Fanta Апельсин безалкогольний сильногазований 0,5л") }).Single();
+        Assert.StartsWith("Напій Fanta", s.Suggested);
+    }
+
+    [Fact]
+    public void GoodNameIsKept() =>
+        Assert.Empty(NameAdvisor.CheckAll(new[] { P("Йогурт Галичина полуниця 2,2% 300 г") },
+            new[] { M(Chains.Silpo, "Йогурт «Галичина» з полуницею 2,2% 300 г") }));
+
+    [Fact]
+    public void AtbIsNotUsedForNames() =>
+        Assert.Empty(NameAdvisor.CheckAll(new[] { P("йогурт галичина") }, new[] { M(Chains.Atb, "Йогурт 300г Галичина Полуниця 2,2%") }));
 }

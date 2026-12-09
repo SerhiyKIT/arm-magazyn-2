@@ -13,9 +13,9 @@ public static class ReviewPages
     {
         var page = new ReviewList();
         page.Configure("Назви товарів",
-            "Програма знайшла назви з ВЕЛИКИМИ ЛІТЕРАМИ, зайвими знаками, кодами в назві, різним записом одиниць виміру та російськими словами. Виправте пропозицію, якщо потрібно.",
-            "Пропозиції зроблено за простими правилами. Російські слова програма лише позначає: переклад з'явиться разом із ШІ.",
-            new[] { ("all", "Усі"), ("caps", "ВЕЛИКІ"), ("mark", "Знак на початку"), ("junk", "Пробіли"), ("code", "Код у назві"), ("units", "Одиниці"), ("ru", "Російські") },
+            "Програма знайшла назви з ВЕЛИКИМИ ЛІТЕРАМИ, зайвими знаками, кодами в назві, різним записом одиниць виміру та російськими словами. Якщо назва коротка, без фасування чи не українською, а товар з тим самим штрихкодом є в Сільпо, Metro чи Novus, пропонується їхня назва. Виправте пропозицію, якщо потрібно.",
+            "Пропозиції зроблено за простими правилами та за назвами мереж (лише точний збіг штрихкоду). Закон вимагає назву державною мовою, тому назви з російськими словами варто виправити в першу чергу.",
+            new[] { ("all", "Усі"), ("caps", "ВЕЛИКІ"), ("mark", "Знак на початку"), ("junk", "Пробіли"), ("code", "Код у назві"), ("units", "Одиниці"), ("ru", "Російські"), ("chain", "Назва з мережі") },
             new[]
             {
                 new Col("Зараз в ARM", nameof(FixRow.Old), ColKind.Mono, new DataGridLength(2, DataGridLengthUnitType.Star)),
@@ -35,7 +35,7 @@ public static class ReviewPages
                 s.Issues.HasFlag(NameIssue.Caps) ? "caps" : null, s.Issues.HasFlag(NameIssue.Junk) ? "junk" : null,
                 s.Issues.HasFlag(NameIssue.LeadingMark) ? "mark" : null,
                 s.Issues.HasFlag(NameIssue.CodeInName) ? "code" : null, s.Issues.HasFlag(NameIssue.Units) ? "units" : null,
-                s.Issues.HasFlag(NameIssue.Russian) ? "ru" : null,
+                s.Issues.HasFlag(NameIssue.Russian) ? "ru" : null, s.Issues.HasFlag(NameIssue.FromChain) ? "chain" : null,
             }.Where(x => x is not null)),
         }));
         App.State.Changed += () => page.Dispatcher.Invoke(Load);
