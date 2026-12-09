@@ -1,0 +1,149 @@
+using System.IO;
+using ArmHelper.Core.Models;
+using ArmHelper.Core.Services;
+
+namespace ArmHelper;
+
+/// <summary>Спільний стан програми: налаштування, копія бази ARM, кеш цін.</summary>
+public sealed class AppState
+{
+    public AppSettings Settings { get; }
+    public ArmDatabase Arm { get; private set; }
+    public AppStore Store { get; }
+
+    public List<Product> Products { get; private set; } = new();
+    public List<PriceSuggestion> Suggestions { get; private set; } = new();
+    public List<NameSuggestion> NameSuggestions { get; private set; } = new();
+    public List<ExciseSuggestion> ExciseSuggestions { get; private set; } = new();
+    public DateTime? LastMarketCheck { get; private set; }
+    public string? LoadError { get; private set; }
+
+    /// <summary>Звідки взято товари, якщо з файлу експорту ARM (null — з копії бази каси).</summary>
+    public string? ExportInfo { get; private set; }
+
+    public event Action? Changed;
+
+    readonly object _saveGate = new();
+
+    public AppState()
+    {
+        AppPaths.Ensure();
+        Settings = AppSettings.Load();
+        Arm = new ArmDatabase(Settings.ArmDatabasePath);
+        Store = new AppStore(AppPaths.AppDb);
+    }
+
+    /// <summary>Знімає копію бази ARM і перечитує товари (у фоні).</summary>
+    public async Task LoadAsync()
+    {
+        try
+        {
+            LoadError = null;
+            (Products, var excise) = await Task.Run(() => { Arm.RefreshSnapshot(); return (Arm.LoadProducts(), Arm.LoadExcise()); });
+            ExportInfo = null;
+            // Свіжий експорт з сервера ARM, якщо вказано: товари, назви й ціни беремо з нього,
+            // категорії й акцизи — з копії бази каси.
+            if (Settings.ArmExportPath is { Length: > 0 } exp && File.Exists(exp))
+            {
+                var fromExport = await Task.Run(() => ArmExport.Load(exp));
+                var cats = Products.GroupBy(p => p.Code).ToDictionary(g => g.Key, g => g.First().Category);
+                Products = fromExport.Select(p => p with { Category = cats.GetValueOrDefault(p.Code, "") }).ToList();
+                ExportInfo = $"Експорт з ARM від {File.GetLastWriteTime(exp):dd.MM.yyyy HH:mm}";
+            }
+            ExciseSuggestions = await Task.Run(() => ExciseAdvisor.CheckAll(Products, excise));
+            Recalculate();
+        }
+        catch (Exception e)
+        {
+            LoadError = e.Message;
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>Застосовує збережені налаштування: правило ціни, мережі, а за потреби — інший файл бази ARM.</summary>
+    public async Task ApplySettingsAsync(bool reloadDatabase)
+    {
+        if (reloadDatabase)
+        {
+            Arm = new ArmDatabase(Settings.ArmDatabasePath);
+            await LoadAsync();
+            return;
+        }
+        Recalculate();
+        Changed?.Invoke();
+    }
+
+    public void Recalculate()
+    {
+        LastMarketCheck = Store.LastCheck();
+        var market = Store.LoadPrices();
+        // Назви теж залежать від цін мереж: знайдений за штрихкодом товар дає кращу назву.
+        NameSuggestions = NameAdvisor.CheckAll(Products, market);
+        Suggestions = new PriceAdvisor(Settings.MinMarkupPercent, Settings.BelowAverage)
+            .SuggestAll(Products, market.Where(m => Settings.IsEnabled(m.Chain)))
+            .OrderBy(s => s.Kind).ThenBy(s => s.Product.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>Скільки товарів АТБ знайдено за назвою під час останнього зіставлення.</summary>
+    public int AtbMatched { get; private set; }
+
+    /// <summary>
+    /// Зберігає зібраний каталог АТБ і заново зіставляє його з нашими товарами за назвою.
+    /// Беремо каталог не старший за 7 днів, тож і перервана перевірка доповнює попередню.
+    /// </summary>
+    public async Task ApplyAtbCatalogAsync(IReadOnlyCollection<CatalogItem> items, bool complete)
+    {
+        var now = DateTime.Now;
+        var matched = await Task.Run(() =>
+        {
+            lock (_saveGate)
+            {
+                if (items.Count > 0) Store.SaveCatalog(Chains.Atb, items, now, complete);
+                var prices = NameMatcher.MatchAll(Products, Store.LoadCatalog(Chains.Atb, now.AddDays(-7)), Chains.Atb, now);
+                Store.ReplaceChainPrices(Chains.Atb, prices);
+                return prices.Count;
+            }
+        });
+        AtbMatched = matched;
+        Recalculate();
+        Changed?.Invoke();
+    }
+
+    /// <summary>Перевіряє ціни всіх товарів зі штрихкодом у мережах.</summary>
+    public async Task CheckMarketAsync(IProgress<(int done, int total)> progress, CancellationToken ct)
+    {
+        var eans = Products.Where(p => p.HasEan && p.Price > 0 && !p.ByWeight)
+            .Select(p => p.Code).Distinct().ToList();
+        // Знайдене зберігається порціями по ходу, тож обрив перевірки не губить уже зібране.
+        var pending = new List<MarketPrice>();
+        var foundCodes = new HashSet<string>();
+        var gate = new object();
+        void Flush()
+        {
+            List<MarketPrice> batch;
+            lock (gate) { batch = pending.ToList(); pending.Clear(); }
+            if (batch.Count > 0) lock (_saveGate) Store.SavePrices(batch);
+        }
+        void OnFound(MarketPrice m)
+        {
+            bool full;
+            lock (gate) { pending.Add(m); foundCodes.Add(m.Code); full = pending.Count >= 100; }
+            if (full) Flush();
+        }
+        try
+        {
+            await MarketChecker.FromSettings(Settings).RunAsync(eans, OnFound, progress, ct);
+        }
+        finally
+        {
+            // І після зупинки показуємо все, що встигли знайти.
+            await Task.Run(Flush);
+            Recalculate();
+            Changed?.Invoke();
+        }
+        await Task.Run(() => Store.LogCheck(eans.Count, foundCodes.Count));
+        Recalculate();
+        Changed?.Invoke();
+    }
+}
