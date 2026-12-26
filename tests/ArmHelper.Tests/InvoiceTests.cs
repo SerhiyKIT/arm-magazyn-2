@@ -137,3 +137,70 @@ public class InvoiceMatcherTests
         finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); File.Delete(file); }
     }
 }
+
+public class SavedPairTests : IDisposable
+{
+    readonly string _file = Path.Combine(Path.GetTempPath(), "MiyMagazyn-test-" + Guid.NewGuid().ToString("N") + ".db");
+    public void Dispose() { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); File.Delete(_file); }
+
+    static InvoiceLine L(string name, string? supplierCode = null, string? barcode = null) => new(name, supplierCode, barcode, "кг", 1, 1, null, null, false);
+    static void Confirm(AppStore s, string? supplier, InvoiceLine l, string code) =>
+        s.SavePairs(InvoiceMatcher.PairKeys(supplier, l).Select(k => (k, code)), supplier, l.SupplierName);
+
+    [Fact]
+    public void DeletingForgetsEveryKeyIncludingOldSpelling()
+    {
+        var s = new AppStore(_file);
+        Confirm(s, "ТОВ «Риба»", L("Хек тушка", "7178", "4823097902189"), "1");
+        Confirm(s, "тов риба", L("Хек тушк", "7178", "4823097902189"), "1");
+        Confirm(s, "ТОВ «Риба»", L("Мойва"), "2");
+        Confirm(s, "Інший", L("Хек тушка"), "1");
+
+        var list = s.LoadPairList();
+        Assert.Equal(3, list.Count);
+        var hake = list.Single(p => p.ArmCode == "1" && p.Supplier != "Інший");
+        Assert.Equal(new[] { "Хек тушк", "Хек тушка" }, hake.Names.Order());
+        s.DeletePair(hake);
+        Assert.Equal(new[] { "n:тов риба:мойва", "n:інший:хек тушка" }, s.LoadPairs().Keys.Order(StringComparer.Ordinal));
+
+        s.RestorePair(hake);
+        Assert.Equal(hake.Rows.Count + 2, s.LoadPairs().Count);
+        Assert.Equal(hake.SavedAt, s.LoadPairList().Single(p => p.ArmCode == "1" && p.Supplier != "Інший").SavedAt);
+    }
+
+    [Fact]
+    public void NewerChoiceSurvivesDeleteAndRestore()
+    {
+        var s = new AppStore(_file);
+        Confirm(s, "Риба", L("Хек"), "1");
+        var old = s.LoadPairList().Single();
+        Confirm(s, "Риба", L("Хек"), "2");
+        s.DeletePair(old);
+        s.RestorePair(old);
+        Assert.Equal("2", s.LoadPairs().Single().Value);
+    }
+
+    [Fact]
+    public void OpensDatabaseWithoutNewColumns()
+    {
+        using (var c = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + _file))
+        {
+            c.Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE invoice_pair(key TEXT PRIMARY KEY, arm_code TEXT NOT NULL);
+                INSERT INTO invoice_pair VALUES('b:4823097902189','1'),('c:тов риба:7178','1'),('n:тов риба:хек тушка','1'),('b:96385074','5');
+                """;
+            cmd.ExecuteNonQuery();
+        }
+        _ = new AppStore(_file);
+        var s = new AppStore(_file); // повторне відкриття теж не ламається
+        var list = s.LoadPairList();
+        Assert.Equal(2, list.Count);
+        var hake = list.Single(p => p.ArmCode == "1");
+        Assert.Equal(("тов риба", "хек тушка", 3), (hake.Supplier, hake.Names.Single(), hake.Rows.Count));
+        Assert.Equal("штрихкод 96385074", list.Single(p => p.ArmCode == "5").Names.Single());
+        s.DeletePair(hake);
+        Assert.Equal("b:96385074", s.LoadPairs().Keys.Single());
+    }
+}

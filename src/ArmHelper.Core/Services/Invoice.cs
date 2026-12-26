@@ -204,7 +204,7 @@ public sealed partial class InvoiceMatcher
     [GeneratedRegex(@"\p{L}+")] private static partial Regex WordRx();
     [GeneratedRegex(@"[^\p{L}\p{N}]+")] private static partial Regex JunkRx();
 
-    static string Norm(string? s) => JunkRx().Replace((s ?? "").ToLowerInvariant(), " ").Trim();
+    internal static string Norm(string? s) => JunkRx().Replace((s ?? "").ToLowerInvariant(), " ").Trim();
 
     static string[] Tokens(string name) => WordRx().Matches(name.ToLowerInvariant()).Select(m => m.Value)
         .Where(w => w.Length >= 3 && !Stop.Contains(w))

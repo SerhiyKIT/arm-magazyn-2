@@ -42,12 +42,30 @@ public partial class ReceiptPage : UserControl
             Chips.Children.Add(rb);
         }
         App.State.Changed += () => Dispatcher.Invoke(ProductsChanged);
+        Pairs.Deleted += PairDeleted;
+        Pairs.Restored += Rematch;
+    }
+
+    void Pairs_Click(object sender, RoutedEventArgs e) => Pairs.Open();
+
+    /// <summary>Видалена пара не повинна лишитися підтвердженою у відкритій накладній, навіть якщо її підтвердили щойно.</summary>
+    void PairDeleted(SavedPair pair)
+    {
+        var keys = pair.Rows.Select(r => r.Key).ToHashSet();
+        foreach (var r in _rows)
+            if (r.Match.Product?.Code == pair.ArmCode && InvoiceMatcher.PairKeys(_invoice?.Supplier, r.Line).Any(keys.Contains)) r.ByUser = false;
+        Rematch();
     }
 
     /// <summary>Товари ARM перечитано: оновлюємо підбір, але вибір людини лишаємо.</summary>
     void ProductsChanged()
     {
         _matcher = new InvoiceMatcher(App.State.Products);
+        Rematch();
+    }
+
+    void Rematch()
+    {
         if (_invoice is null) return;
         var pairs = App.State.Store.LoadPairs();
         foreach (var r in _rows)
@@ -125,7 +143,8 @@ public partial class ReceiptPage : UserControl
     void Confirm(ReceiptRow row, Product product)
     {
         // Наступна накладна цього постачальника підставить товар сама.
-        App.State.Store.SavePairs(InvoiceMatcher.PairKeys(_invoice!.Supplier, row.Line).Select(k => (k, product.Code)));
+        App.State.Store.SavePairs(InvoiceMatcher.PairKeys(_invoice!.Supplier, row.Line).Select(k => (k, product.Code)),
+            _invoice.Supplier, row.Line.SupplierName);
         row.ByUser = true;
         row.Match = new InvoiceMatch(product, MatchState.Confirmed, "Підтверджено вами");
         Refresh();
@@ -202,7 +221,12 @@ public partial class ReceiptPage : UserControl
             var data = UpmFile.Write(UpmFile.Lines(_rows.Select(r => (r.Line, r.Match.Product!)), cards));
             var file = Path.Combine(AppPaths.ExportDir, $"Накладна {FileId()} {DateTime.Now:yyyy-MM-dd HH-mm}.UPM");
             File.WriteAllBytes(file, data);
-            ShowToast($"Готово: «{Path.GetFileName(file)}». Імпортуйте його в нову прибуткову накладну й перевірте суму перед проведенням.", file);
+            var warn = "";
+            if (InvoiceChecks.TotalDifference(_invoice!) is { } diff && diff != 0) warn += $" Увага: сума рядків не збігається з підсумком накладної на {diff:N2} грн.";
+            // Категорію й позначку «без знижки» беремо з копії бази каси; у нового товару їх там ще немає, і у файлі стоять нулі.
+            var noCard = _rows.Select(r => r.Match.Product!).Where(p => !cards.ContainsKey(p.Code)).Select(p => p.Name).Distinct().ToList();
+            if (noCard.Count > 0) warn += $" Немає в копії каси: {string.Join(", ", noCard)}. Після імпорту перевірте в ARM категорію цих товарів.";
+            ShowToast($"Готово: «{Path.GetFileName(file)}». Імпортуйте його в нову прибуткову накладну й перевірте суму перед проведенням.{warn}", file);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException) { ShowToast("Файл не збережено. " + ex.Message, null); }
         finally { UpmBtn.IsEnabled = true; }

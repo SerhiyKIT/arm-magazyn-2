@@ -22,8 +22,21 @@ public sealed class AppStore
             CREATE TABLE IF NOT EXISTS chain_catalog(
               chain TEXT NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL, price REAL NOT NULL,
               by_weight INTEGER NOT NULL, seen_at TEXT NOT NULL, PRIMARY KEY(chain, url));
-            CREATE TABLE IF NOT EXISTS invoice_pair(key TEXT PRIMARY KEY, arm_code TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS invoice_pair(key TEXT PRIMARY KEY, arm_code TEXT NOT NULL,
+              supplier TEXT, name TEXT, saved_at TEXT);
             """);
+        // База, створена до появи списку пар, мала лише ключ і код.
+        foreach (var column in new[] { "supplier", "name", "saved_at" })
+            if (!HasColumn(c, "invoice_pair", column)) Exec(c, $"ALTER TABLE invoice_pair ADD COLUMN {column} TEXT");
+    }
+
+    static bool HasColumn(SqliteConnection c, string table, string column)
+    {
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info($t) WHERE name=$n";
+        cmd.Parameters.AddWithValue("$t", table);
+        cmd.Parameters.AddWithValue("$n", column);
+        return (long)cmd.ExecuteScalar()! > 0;
     }
 
     /// <summary>
@@ -143,15 +156,61 @@ public sealed class AppStore
         return d;
     }
 
-    public void SavePairs(IEnumerable<(string key, string armCode)> pairs)
+    /// <summary>Запам'ятовує пари. Постачальник і назва з накладної потрібні лише для показу у списку.</summary>
+    public void SavePairs(IEnumerable<(string key, string armCode)> pairs, string? supplier = null, string? name = null)
+    {
+        var now = DateTime.Now;
+        WritePairs(pairs.Select(p => new PairRow(p.key, p.armCode, supplier, name, now)), replace: true);
+    }
+
+    /// <summary>Список запам'ятованих пар: один запис на постачальника й товар ARM, найновіші перші.</summary>
+    public List<SavedPair> LoadPairList()
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT key, arm_code, supplier, name, saved_at FROM invoice_pair ORDER BY rowid";
+        using var r = cmd.ExecuteReader();
+        var rows = new List<PairRow>();
+        while (r.Read())
+            rows.Add(new PairRow(r.GetString(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2),
+                r.IsDBNull(3) ? null : r.GetString(3), r.IsDBNull(4) ? null : DateTime.Parse(r.GetString(4))));
+        return SavedPair.Group(rows);
+    }
+
+    /// <summary>Забуває пару повністю: за кодом постачальника, штрихкодом і всіма прочитаними назвами.</summary>
+    public void DeletePair(SavedPair pair)
     {
         using var c = Open();
         using var tx = c.BeginTransaction();
         using var cmd = c.CreateCommand();
-        cmd.CommandText = "INSERT INTO invoice_pair(key, arm_code) VALUES($k,$a) ON CONFLICT(key) DO UPDATE SET arm_code=$a";
+        // Код теж звіряємо: якщо ключ тим часом перепризначили на інший товар, нову пару не чіпаємо.
+        cmd.CommandText = "DELETE FROM invoice_pair WHERE key=$k AND arm_code=$a";
         var k = cmd.Parameters.Add("$k", SqliteType.Text);
-        var a = cmd.Parameters.Add("$a", SqliteType.Text);
-        foreach (var (key, code) in pairs) { k.Value = key; a.Value = code; cmd.ExecuteNonQuery(); }
+        cmd.Parameters.AddWithValue("$a", pair.ArmCode);
+        foreach (var row in pair.Rows) { k.Value = row.Key; cmd.ExecuteNonQuery(); }
+        tx.Commit();
+    }
+
+    /// <summary>Повертає щойно видалену пару. Новіший вибір людини не перезаписує.</summary>
+    public void RestorePair(SavedPair pair) => WritePairs(pair.Rows, replace: false);
+
+    void WritePairs(IEnumerable<PairRow> rows, bool replace)
+    {
+        using var c = Open();
+        using var tx = c.BeginTransaction();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "INSERT INTO invoice_pair(key, arm_code, supplier, name, saved_at) VALUES($k,$a,$s,$n,$at) ON CONFLICT(key) DO "
+            + (replace ? "UPDATE SET arm_code=$a, supplier=$s, name=$n, saved_at=$at" : "NOTHING");
+        foreach (var row in rows)
+        {
+            cmd.Parameters.Clear();
+            cmd.Parameters.AddWithValue("$k", row.Key);
+            cmd.Parameters.AddWithValue("$a", row.ArmCode);
+            cmd.Parameters.AddWithValue("$s", (object?)row.Supplier ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$n", (object?)row.Name ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$at", (object?)row.SavedAt?.ToString("o") ?? DBNull.Value);
+            cmd.ExecuteNonQuery();
+        }
         tx.Commit();
     }
 

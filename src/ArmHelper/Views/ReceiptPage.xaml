@@ -1,12 +1,15 @@
 <UserControl x:Class="ArmHelper.Views.ReceiptPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="clr-namespace:ArmHelper.Views"
              AllowDrop="True" Drop="Page_Drop" Background="Transparent">
     <Grid>
         <DockPanel Margin="32,28,32,24">
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
                 <Button DockPanel.Dock="Right" Style="{StaticResource BtnPrimary}" Content="Відкрити файл накладної"
-                        VerticalAlignment="Center" Margin="16,0,0,0" Click="Open_Click" />
+                        VerticalAlignment="Center" Margin="10,0,0,0" Click="Open_Click" />
+                <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Запам'ятовані пари"
+                        VerticalAlignment="Center" Margin="16,0,0,0" Click="Pairs_Click" />
                 <StackPanel>
                     <TextBlock Style="{StaticResource H1}" Text="Прихід товару" />
                     <TextBlock FontSize="15" Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"
@@ -132,6 +135,8 @@
                 </DockPanel>
             </Border>
         </Grid>
+
+        <v:PairsView x:Name="Pairs" Visibility="Collapsed" />
 
         <Border x:Name="Toast" Background="{StaticResource Text}" CornerRadius="10" Padding="18,12,14,12"
                 HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="24" Visibility="Collapsed" MaxWidth="640">
