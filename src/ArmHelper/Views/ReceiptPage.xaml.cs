@@ -226,7 +226,7 @@ public partial class ReceiptPage : UserControl
             // Категорію й позначку «без знижки» беремо з копії бази каси; у нового товару їх там ще немає, і у файлі стоять нулі.
             var noCard = _rows.Select(r => r.Match.Product!).Where(p => !cards.ContainsKey(p.Code)).Select(p => p.Name).Distinct().ToList();
             if (noCard.Count > 0) warn += $" Немає в копії каси: {string.Join(", ", noCard)}. Після імпорту перевірте в ARM категорію цих товарів.";
-            ShowToast($"Готово: «{Path.GetFileName(file)}». Імпортуйте його у складі (ARM сам створить нову накладну) й перевірте суму перед проведенням.{warn}", file);
+            ShowToast($"Готово: «{Path.GetFileName(file)}». У складі відкрийте Накладні → Сервіс → Імпорт накладної, а перед проведенням перевірте суму.{warn}", file);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException) { ShowToast("Файл не збережено. " + ex.Message, null); }
         finally { UpmBtn.IsEnabled = true; }
