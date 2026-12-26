@@ -27,29 +27,32 @@ public partial class App : Application
 
         State = new AppState();
         base.OnStartup(e);
-        if (e.Args.Contains("--check-atb")) _ = CheckAtbOnly(crawl: true);
-        else if (e.Args.Contains("--rematch-atb")) _ = CheckAtbOnly(crawl: false);
+        foreach (var chain in Core.Models.Chains.All.Where(Core.Models.Chains.ByName))
+        {
+            if (e.Args.Contains("--check-" + chain)) _ = CheckCatalogOnly(chain, crawl: true);
+            else if (e.Args.Contains("--rematch-" + chain)) _ = CheckCatalogOnly(chain, crawl: false);
+        }
     }
 
     /// <summary>
-    /// Службовий режим для перевірки: лише збір каталогу АТБ і зіставлення,
-    /// підсумок у файл atb-check.txt у папці даних програми, потім вихід.
+    /// Службовий режим для перевірки: лише збір каталогу однієї мережі (АТБ, Фора) і зіставлення,
+    /// підсумок у файл atb-check.txt чи fora-check.txt у папці даних програми, потім вихід.
     /// </summary>
-    static async Task CheckAtbOnly(bool crawl)
+    static async Task CheckCatalogOnly(string chain, bool crawl)
     {
-        var log = System.IO.Path.Combine(Core.Services.AppPaths.DataDir, "atb-check.txt");
+        var log = System.IO.Path.Combine(Core.Services.AppPaths.DataDir, chain + "-check.txt");
         var started = DateTime.Now;
         try
         {
             await State.LoadAsync();
             var (items, complete) = crawl
-                ? await AtbCrawler.CrawlAsync(new Progress<(int, int)>(_ => { }), CancellationToken.None)
+                ? await State.LoadCatalogAsync(chain, new Progress<(int, int)>(_ => { }), CancellationToken.None)
                 : (new List<Core.Services.CatalogItem>(), false); // лише заново зіставити вже зібраний каталог
-            await State.ApplyAtbCatalogAsync(items, complete);
+            await State.ApplyCatalogAsync(chain, items, complete);
             System.IO.File.WriteAllText(log,
                 $"Товарів: {State.Products.Count} ({State.ExportInfo ?? "копія бази каси"}){(State.LoadError is { } le ? ", помилка: " + le : "")}\n" +
-                $"Каталог АТБ: {items.Count} товарів, повністю: {complete}, хвилин: {(DateTime.Now - started).TotalMinutes:0.0}\n" +
-                $"Знайдено наших товарів за назвою: {State.AtbMatched}\nПропозицій цін усього: {State.Suggestions.Count}\n" +
+                $"Каталог {Core.Models.Chains.Title(chain)}: {items.Count} товарів, повністю: {complete}, хвилин: {(DateTime.Now - started).TotalMinutes:0.0}\n" +
+                $"Знайдено наших товарів за назвою: {State.Matched[chain]}\nПропозицій цін усього: {State.Suggestions.Count}\n" +
                 $"Назв з мереж: {State.NameSuggestions.Count(n => n.Issues.HasFlag(Core.Services.NameIssue.FromChain))}\n" +
                 string.Join("\n", State.NameSuggestions.Where(n => n.Issues.HasFlag(Core.Services.NameIssue.FromChain))
                     .OrderBy(_ => Random.Shared.Next()).Take(40).Select(n => $"{n.Product.Name} -> {n.Suggested} ({n.Reason})")));

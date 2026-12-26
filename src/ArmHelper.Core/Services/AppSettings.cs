@@ -41,6 +41,9 @@ public sealed class AppSettings
     /// <summary>NOVUS Рівне на zakaz.ua (найближчий до Хмельницького).</summary>
     public string NovusStoreId { get; set; } = "48201022";
 
+    /// <summary>Фора, Київ (типовий магазин сайту; у Хмельницькому Фори на сайті немає).</summary>
+    public int ForaFilialId { get; set; } = 3805;
+
     /// <summary>Мінімальна націнка над закупкою для пропозиції ціни, у відсотках.</summary>
     public decimal MinMarkupPercent { get; set; } = 10m;
 

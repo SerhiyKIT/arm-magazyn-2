@@ -28,8 +28,12 @@ public static class Chains
     public const string Silpo = "silpo";
     public const string Metro = "metro";
     public const string Novus = "novus";
+    public const string Fora = "fora";
 
-    public static readonly string[] All = { Atb, Silpo, Metro, Novus };
+    public static readonly string[] All = { Atb, Fora, Silpo, Metro, Novus };
+
+    /// <summary>Мережі, які не показують штрихкодів: товар шукаємо за назвою, тож збіг менш надійний.</summary>
+    public static bool ByName(string chain) => chain is Atb or Fora;
 
     public static string Title(string chain) => chain switch
     {
@@ -37,6 +41,7 @@ public static class Chains
         Silpo => "Сільпо",
         Metro => "Metro",
         Novus => "Novus",
+        Fora => "Фора",
         _ => chain,
     };
 }

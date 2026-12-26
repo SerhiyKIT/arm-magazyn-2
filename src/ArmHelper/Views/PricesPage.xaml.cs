@@ -30,7 +30,7 @@ public partial class PricesPage : UserControl
         Table.ItemsSource = _view;
         var st = App.State.Settings;
         RuleNote.Text = $"Найнижча ціна серед мереж виділена. Пропозиція: на {st.BelowAverage:0.##} ₴ нижче середньої ціни мереж (з копійками ,90), " +
-                        $"але не нижче закупки + {st.MinMarkupPercent:0.##}%. Сільпо, Metro і Novus — точний збіг за штрихкодом; АТБ штрихкодів не показує, тому товар шукається за назвою і фасуванням. " +
+                        $"але не нижче закупки + {st.MinMarkupPercent:0.##}%. Сільпо, Metro і Novus — точний збіг за штрихкодом; АТБ і Фора штрихкодів не показують, тому товар шукається за назвою і фасуванням. " +
                         "Наведіть мишу на ціну мережі, щоб побачити, який саме товар знайдено.";
         App.State.Changed += () => Dispatcher.Invoke(Reload);
         Reload();
@@ -47,8 +47,8 @@ public partial class PricesPage : UserControl
         }
         var st = App.State;
         Subtitle.Text = st.LastMarketCheck is { } t
-            ? $"Перевірено {t:dd.MM.yyyy 'о' HH:mm} · Сільпо, Metro, Novus за штрихкодом · АТБ за назвою"
-            : _rows.Count > 0 ? "Повну перевірку не завершено, показано те, що встигли знайти · Сільпо, Metro, Novus, АТБ"
+            ? $"Перевірено {t:dd.MM.yyyy 'о' HH:mm} · Сільпо, Metro, Novus за штрихкодом · АТБ, Фора за назвою"
+            : _rows.Count > 0 ? "Повну перевірку не завершено, показано те, що встигли знайти"
             : "Ціни мереж ще не перевірялись. Натисніть «Перевірити зараз».";
         UpdateCounts();
     }
@@ -104,36 +104,37 @@ public partial class PricesPage : UserControl
         CheckBtn.IsEnabled = false;
         StopBtn.Visibility = Visibility.Visible;
         UpdateCounts();
-        int net = 0, atb = 0; bool atbRunning = App.State.Settings.IsEnabled(Chains.Atb);
-        void Show() => CheckBtn.Content = atbRunning
-            ? $"Перевіряю… мережі {net}% · АТБ {atb}%"
-            : $"Перевіряю мережі… {net}%";
+        var net = 0;
+        var running = new SortedDictionary<string, int>(); // мережі без штрихкодів, каталог яких ще збирається → %
+        void Show() => CheckBtn.Content = $"Перевіряю… мережі {net}%" + string.Concat(running.Select(r => $" · {Chains.Title(r.Key)} {r.Value}%"));
         var progress = new Progress<(int done, int total)>(p => { net = p.done * 100 / Math.Max(1, p.total); Show(); });
-        var atbProgress = new Progress<(int done, int total)>(p => { atb = p.done * 100 / Math.Max(1, p.total); Show(); });
-        string? atbError = null;
+        var notes = new List<string>();
         try
         {
             CheckBtn.Content = "Перевіряю мережі…";
             await App.State.LoadAsync(); // свіжа копія бази ARM
             var ct = _cts.Token;
-            // АТБ збирається паралельно у вбудованому браузері; його помилка не зупиняє інші мережі.
-            async Task Atb()
+            // Каталоги АТБ і Фори збираються паралельно; помилка одного не зупиняє інші мережі.
+            async Task Catalog(string chain)
             {
+                running[chain] = 0;
+                var catalogProgress = new Progress<(int done, int total)>(p =>
+                {
+                    if (running.ContainsKey(chain)) { running[chain] = p.done * 100 / Math.Max(1, p.total); Show(); }
+                });
                 try
                 {
-                    var (items, complete) = await AtbCrawler.CrawlAsync(atbProgress, ct);
-                    await App.State.ApplyAtbCatalogAsync(items, complete);
+                    var (items, complete) = await App.State.LoadCatalogAsync(chain, catalogProgress, ct);
+                    await App.State.ApplyCatalogAsync(chain, items, complete);
+                    notes.Add($" {Chains.Title(chain)}: знайдено за назвою {App.State.Matched[chain]} товарів.");
                 }
-                catch (Exception ex) { atbError = ex.Message; }
-                finally { atbRunning = false; Show(); }
+                catch (Exception ex) { notes.Add($"\n{Chains.Title(chain)} не перевірено: {ex.Message}."); }
+                finally { running.Remove(chain); Show(); }
             }
-            var atbTask = atbRunning ? Atb() : Task.CompletedTask;
+            var catalogs = Task.WhenAll(Chains.All.Where(c => Chains.ByName(c) && App.State.Settings.IsEnabled(c)).Select(Catalog).ToList());
             try { await App.State.CheckMarketAsync(progress, ct); }
-            finally { await atbTask; }
-            var atbNote = !App.State.Settings.IsEnabled(Chains.Atb) ? ""
-                : atbError is null ? $" АТБ: знайдено за назвою {App.State.AtbMatched} товарів."
-                : $"\nАТБ не перевірено: {atbError}.";
-            ShowToast($"Готово. Пропозицій змін ціни: {App.State.Suggestions.Count}." + atbNote, null);
+            finally { await catalogs; }
+            ShowToast($"Готово. Пропозицій змін ціни: {App.State.Suggestions.Count}." + string.Concat(notes), null);
         }
         catch (OperationCanceledException)
         {
@@ -190,13 +191,13 @@ public partial class PricesPage : UserControl
         var uk = CultureInfo.GetCultureInfo("uk-UA");
         string N(decimal? v) => v?.ToString("0.00", uk) ?? "";
         var sb = new StringBuilder();
-        sb.AppendLine("Штрихкод;Назва;Наша ціна;Нова ціна;Різниця;АТБ;Сільпо;Metro;Novus;Причина");
+        sb.AppendLine("Штрихкод;Назва;Наша ціна;Нова ціна;Різниця;АТБ;Фора;Сільпо;Metro;Novus;Причина");
         foreach (var r in rows)
         {
             decimal? Chain(string c) => r.S.Market.TryGetValue(c, out var m) ? m.Price : null;
             var nv = r.NewPriceValue!.Value;
             sb.AppendLine(string.Join(";", Q(r.Code), Q(r.Name), N(r.S.Product.Price), N(nv), N(nv - r.S.Product.Price),
-                N(Chain(Chains.Atb)), N(Chain(Chains.Silpo)), N(Chain(Chains.Metro)), N(Chain(Chains.Novus)), Q(r.Reason)));
+                N(Chain(Chains.Atb)), N(Chain(Chains.Fora)), N(Chain(Chains.Silpo)), N(Chain(Chains.Metro)), N(Chain(Chains.Novus)), Q(r.Reason)));
         }
         return sb.ToString();
     }

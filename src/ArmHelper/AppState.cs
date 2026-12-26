@@ -89,30 +89,34 @@ public sealed class AppState
             .ToList();
     }
 
-    /// <summary>Скільки товарів АТБ знайдено за назвою під час останнього зіставлення.</summary>
-    public int AtbMatched { get; private set; }
+    /// <summary>Скільки наших товарів знайдено за назвою в каталозі мережі під час останнього зіставлення.</summary>
+    public Dictionary<string, int> Matched { get; } = new();
 
     /// <summary>
-    /// Зберігає зібраний каталог АТБ і заново зіставляє його з нашими товарами за назвою.
+    /// Зберігає зібраний каталог мережі без штрихкодів (АТБ, Фора) і заново зіставляє його з нашими товарами за назвою.
     /// Беремо каталог не старший за 7 днів, тож і перервана перевірка доповнює попередню.
     /// </summary>
-    public async Task ApplyAtbCatalogAsync(IReadOnlyCollection<CatalogItem> items, bool complete)
+    public async Task ApplyCatalogAsync(string chain, IReadOnlyCollection<CatalogItem> items, bool complete)
     {
         var now = DateTime.Now;
         var matched = await Task.Run(() =>
         {
             lock (_saveGate)
             {
-                if (items.Count > 0) Store.SaveCatalog(Chains.Atb, items, now, complete);
-                var prices = NameMatcher.MatchAll(Products, Store.LoadCatalog(Chains.Atb, now.AddDays(-7)), Chains.Atb, now);
-                Store.ReplaceChainPrices(Chains.Atb, prices);
+                if (items.Count > 0) Store.SaveCatalog(chain, items, now, complete);
+                var prices = NameMatcher.MatchAll(Products, Store.LoadCatalog(chain, now.AddDays(-7)), chain, now);
+                Store.ReplaceChainPrices(chain, prices);
                 return prices.Count;
             }
         });
-        AtbMatched = matched;
+        Matched[chain] = matched;
         Recalculate();
         Changed?.Invoke();
     }
+
+    /// <summary>Збирає каталог мережі, яка не показує штрихкодів. Викликати з потоку інтерфейсу.</summary>
+    public Task<(List<CatalogItem> items, bool complete)> LoadCatalogAsync(string chain, IProgress<(int done, int total)> progress, CancellationToken ct) =>
+        chain == Chains.Fora ? ForaCatalog.LoadAsync(Settings.ForaFilialId, progress, ct) : AtbCrawler.CrawlAsync(progress, ct);
 
     /// <summary>Перевіряє ціни всіх товарів зі штрихкодом у мережах.</summary>
     public async Task CheckMarketAsync(IProgress<(int done, int total)> progress, CancellationToken ct)

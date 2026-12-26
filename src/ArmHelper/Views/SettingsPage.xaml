@@ -58,7 +58,7 @@
                         </StackPanel>
                     </WrapPanel>
                     <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Margin="0,10,0,0"
-                               Text="Магазини мереж: Сільпо — Хмельницький, Metro — Вінниця, Novus — Рівне (у Хмельницькому Metro і Novus немає), АТБ — ціни з сайту за назвою товару." />
+                               Text="Магазини мереж: Сільпо — Хмельницький, Metro — Вінниця, Novus — Рівне (у Хмельницькому Metro і Novus немає), АТБ і Фора (Київ) — ціни з сайту за назвою товару." />
                 </StackPanel>
             </Border>
 

@@ -84,7 +84,7 @@ public static partial class NameAdvisor
     /// </summary>
     public static List<NameSuggestion> CheckAll(IEnumerable<Product> products, IEnumerable<MarketPrice> market)
     {
-        var titles = market.Where(m => m.Chain != Chains.Atb && !string.IsNullOrWhiteSpace(m.Title))
+        var titles = market.Where(m => !Chains.ByName(m.Chain) && !string.IsNullOrWhiteSpace(m.Title))
             .GroupBy(m => Ean.Normalize(m.Code))
             .ToDictionary(g => g.Key, g => g.ToList());
         var list = new List<NameSuggestion>();

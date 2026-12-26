@@ -27,14 +27,18 @@ static class Http
     /// на відповідь 429 («забагато запитів») чекаємо, скільки просить сайт.
     /// null — якщо сайт так і не відповів.
     /// </summary>
-    public static async Task<JsonDocument?> GetJsonAsync(HttpClient h, Throttle t, string url, CancellationToken ct)
+    public static Task<JsonDocument?> GetJsonAsync(HttpClient h, Throttle t, string url, CancellationToken ct) =>
+        SendJsonAsync(h, t, () => new HttpRequestMessage(HttpMethod.Get, url), ct);
+
+    /// <summary>Те саме для будь-якого запиту; для кожної спроби він створюється заново.</summary>
+    public static async Task<JsonDocument?> SendJsonAsync(HttpClient h, Throttle t, Func<HttpRequestMessage> request, CancellationToken ct)
     {
         for (var i = 0; i < 5; i++)
         {
             TimeSpan wait;
             try
             {
-                using var r = await t.RunAsync(() => h.GetAsync(url, ct), ct);
+                using var r = await t.RunAsync(() => h.SendAsync(request(), ct), ct);
                 if (r.IsSuccessStatusCode)
                     return await JsonDocument.ParseAsync(await r.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
                 if ((int)r.StatusCode == 429)

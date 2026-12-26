@@ -27,7 +27,7 @@ public sealed class PriceRow : INotifyPropertyChanged
         var min = prices.Min();
         Cells = Chains.All.ToDictionary(c => c, c => s.Market.TryGetValue(c, out var m)
             ? new ChainCell(Money(m.Price), m.Price == min, m.Title)
-            : new ChainCell("—", false, Chains.Title(c) + (c == Chains.Atb ? ": не знайдено за назвою" : ": не знайдено за штрихкодом")));
+            : new ChainCell("—", false, Chains.Title(c) + (Chains.ByName(c) ? ": не знайдено за назвою" : ": не знайдено за штрихкодом")));
     }
 
     public static string Money(decimal v, bool sign = true) =>
@@ -35,6 +35,7 @@ public sealed class PriceRow : INotifyPropertyChanged
 
     public IReadOnlyDictionary<string, ChainCell> Cells { get; }
     public ChainCell Atb => Cells[Chains.Atb];
+    public ChainCell Fora => Cells[Chains.Fora];
     public ChainCell Silpo => Cells[Chains.Silpo];
     public ChainCell Metro => Cells[Chains.Metro];
     public ChainCell Novus => Cells[Chains.Novus];

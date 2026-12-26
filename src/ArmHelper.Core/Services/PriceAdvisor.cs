@@ -55,6 +55,7 @@ public sealed class PriceAdvisor
         if (Math.Abs(target - p.Price) < MinChange) return null;
 
         var few = market.Count == 1 ? " (знайдено лише в 1 мережі)" : "";
+        if (market.Keys.All(Chains.ByName)) few += " · знайдено лише за назвою, перевірте товар";
         if (target < p.Price)
         {
             var why = p.Price > max ? "Дорожче за всі мережі" : "Дорожче за середню ціну мереж";

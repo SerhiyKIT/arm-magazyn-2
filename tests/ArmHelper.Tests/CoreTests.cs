@@ -73,6 +73,13 @@ public class PriceAdvisorTests
     }
 
     [Fact]
+    public void WarnsWhenFoundOnlyByName()
+    {
+        Assert.Contains("лише за назвою", new PriceAdvisor().Suggest(P(50m, 20m), M((Chains.Fora, 40m), (Chains.Atb, 41m)))!.Reason);
+        Assert.DoesNotContain("лише за назвою", new PriceAdvisor().Suggest(P(50m, 20m), M((Chains.Fora, 40m), (Chains.Silpo, 41m)))!.Reason);
+    }
+
+    [Fact]
     public void NoSuggestionForSmallDifference() =>
         Assert.Null(new PriceAdvisor().Suggest(P(41.90m, 20m), M((Chains.Silpo, 43m))));
 

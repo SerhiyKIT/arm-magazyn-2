@@ -85,13 +85,42 @@ public static partial class NameMatcher
     public static int Pack(string name) =>
         PackRx().Match(name) is { Success: true } m && int.TryParse(m.Groups[1].Value, out var n) && n > 1 ? n : 1;
 
+    [GeneratedRegex(@"\bпив[оа]\b")] private static partial Regex BeerRx();
+    [GeneratedRegex(@"\bвин[оа]\b|ігрист|игрист|шампан")] private static partial Regex WineRx();
+    [GeneratedRegex(@"негаз|без газ|б/газ")] private static partial Regex StillRx();
+    [GeneratedRegex(@"газован|газирован|сильногаз|слабогаз|с/\s?газ|сл/газ")] private static partial Regex GasRx();
+    [GeneratedRegex(@"\b(біл|бел|черв|красн|рож|роз)")] private static partial Regex ColorRx();
+    [GeneratedRegex(@"(напівс|полус|н/с|п/с)(ол|лад|ух)|\b(сух|солодк|сладк)")] private static partial Regex SweetRx();
+
+    /// <summary>
+    /// Ознаки, які роблять товари різними, навіть коли решта назви однакова: газ, безалкогольне пиво,
+    /// колір і солодкість вина. null — у назві не вказано.
+    /// </summary>
+    static (string? gas, bool? alcoholFree, string? color, string? sweet) Traits(string name)
+    {
+        var n = name.ToLowerInvariant();
+        var wine = WineRx().IsMatch(n);
+        return (StillRx().IsMatch(n) ? "still" : GasRx().IsMatch(n) ? "gas" : null,
+            BeerRx().IsMatch(n) ? n.Contains("безалк") : null,
+            wine && ColorRx().Match(n) is { Success: true } c ? c.Value[0] switch { 'б' => "white", 'р' => "rose", _ => "red" } : null,
+            wine && SweetRx().Match(n) is { Success: true } s
+                ? (s.Groups[1].Success ? "semi-" : "") + ((s.Groups[1].Success ? s.Groups[2] : s.Groups[3]).Value.EndsWith("ух") ? "dry" : "sweet") : null);
+    }
+
+    static bool Conflict((string?, bool?, string?, string?) a, (string?, bool?, string?, string?) b)
+    {
+        static bool Differ(object? x, object? y) => x is not null && y is not null && !x.Equals(y);
+        return Differ(a.Item1, b.Item1) || Differ(a.Item2, b.Item2) || Differ(a.Item3, b.Item3) || Differ(a.Item4, b.Item4);
+    }
+
     static bool Same(string a, string b) =>
         a == b || (a.Length >= 4 && b.Length >= 4 && (a.StartsWith(b) || b.StartsWith(a)));
 
     /// <summary>Розібрана назва: слова, фасування, відсотки, кількість у наборі.</summary>
-    sealed record Parsed(string[] Tokens, (decimal, string)? Size, HashSet<decimal> Percents, int Pack)
+    sealed record Parsed(string[] Tokens, (decimal, string)? Size, HashSet<decimal> Percents, int Pack,
+        (string?, bool?, string?, string?) Traits)
     {
-        public static Parsed Of(string name) => new(NameMatcher.Tokens(name), NameMatcher.Size(name), NameMatcher.Percents(name), NameMatcher.Pack(name));
+        public static Parsed Of(string name) => new(NameMatcher.Tokens(name), NameMatcher.Size(name), NameMatcher.Percents(name), NameMatcher.Pack(name), NameMatcher.Traits(name));
     }
 
     /// <summary>Схожість двох назв від 0 до 1 (усі слова однаково важливі).</summary>
@@ -108,7 +137,7 @@ public static partial class NameMatcher
         bool OwnRare(Parsed x, Parsed y) => x.Tokens.Any(t => t.Length >= 3 && weight(t) >= rare && !y.Tokens.Any(u => Same(t, u)));
         if (a.Size is not null && a.Size == b.Size && OwnRare(a, b) && OwnRare(b, a)) return 0;
         if (a.Size is null || b.Size is null || a.Size != b.Size) return 0;
-        if (a.Pack != b.Pack) return 0;
+        if (a.Pack != b.Pack || Conflict(a.Traits, b.Traits)) return 0;
         if (a.Percents.Count > 0 && b.Percents.Count > 0 && !a.Percents.Overlaps(b.Percents)) return 0;
         if (a.Tokens.Length == 0 || b.Tokens.Length == 0) return 0;
         double matched = 0, total = 0;
@@ -143,11 +172,11 @@ public static partial class NameMatcher
     }
 
     /// <summary>
-    /// Власні марки мереж («Розумний вибір», «Своя лінія», Attuale, De Luxe в АТБ). Такий товар
+    /// Власні марки мереж («Розумний вибір», «Своя лінія», Attuale, De Luxe в АТБ; «Премія», «Повна Чаша», «Зірковий вибір» у Форі). Такий товар
     /// є лише в мережі, тому порівнюємо з ним тільки якщо в нашій назві стоїть та сама марка.
     /// </summary>
     static readonly string[][] OwnLabels =
-        new[] { "розумний вибір", "своя лінія", "attuale", "de luxe", "твій вибір" }.Select(Tokens).ToArray();
+        new[] { "розумний вибір", "своя лінія", "attuale", "de luxe", "твій вибір", "премія", "повна чаша", "зірковий вибір" }.Select(Tokens).ToArray();
 
     static bool Has(Parsed p, string[] label) => label.All(t => p.Tokens.Any(u => Same(t, u)));
 
