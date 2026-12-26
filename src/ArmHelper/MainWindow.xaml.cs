@@ -16,16 +16,24 @@ public partial class MainWindow : Window
         {
             ["home"] = () => new HomePage(Go),
             ["prices"] = () => new PricesPage(),
-            ["receipt"] = () => new SoonPage("Прихід товару",
-                "Тут можна буде відсканувати QR-код з чека, сфотографувати накладну або відкрити файл накладної. Програма сама знайде товари в ARM, а ви лише перевірите."),
+            ["receipt"] = () => new ReceiptPage(),
             ["names"] = ReviewPages.Names,
             ["excise"] = ReviewPages.Excise,
-            ["stock"] = () => new SoonPage("Мінусові залишки",
-                "Тут будуть товари з мінусовим залишком і пропозиція поставити 0."),
+            ["stock"] = ReviewPages.Stock,
             ["settings"] = () => new SettingsPage(),
         };
         App.State.Changed += () => Dispatcher.Invoke(UpdateStatus);
-        Loaded += async (_, _) => { Show("home"); await App.State.LoadAsync(); };
+        Loaded += async (_, _) =>
+        {
+            Show("home");
+            await App.State.LoadAsync();
+            // «Відкрити за допомогою»: MiyMagazyn.exe накладна.json
+            if (Environment.GetCommandLineArgs().Skip(1).FirstOrDefault(a => a.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) is { } file)
+            {
+                Go("receipt");
+                ((ReceiptPage)_cache["receipt"]).OpenFile(file);
+            }
+        };
     }
 
     void Nav_Checked(object sender, RoutedEventArgs e)

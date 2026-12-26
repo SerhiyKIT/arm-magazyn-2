@@ -24,6 +24,9 @@ public partial class HomePage : UserControl
         PricesCount.Text = s.Suggestions.Count.ToString();
         NamesCount.Text = s.NameSuggestions.Count.ToString();
         ExciseCount.Text = s.ExciseSuggestions.Count.ToString();
+        // Залишки в копії бази каси неправильні, тож без експорту число лише лякало б.
+        StockCount.Text = s.ExportInfo is null ? "—" : s.NegativeStock.Count.ToString();
+        StockNote.Text = s.ExportInfo is null ? "Потрібен свіжий експорт з ARM" : "За експортом з ARM";
         PricesNote.Text = s.LastMarketCheck is { } t
             ? "Порівняно з Сільпо, Metro, Novus " + t.ToString("dd.MM 'о' HH:mm")
             : "Ціни мереж ще не перевірялись. Натисніть, щоб перевірити.";    }

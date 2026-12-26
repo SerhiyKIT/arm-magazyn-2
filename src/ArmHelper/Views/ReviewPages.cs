@@ -3,7 +3,7 @@ using ArmHelper.Core.Services;
 
 namespace ArmHelper.Views;
 
-/// <summary>Екрани «Назви товарів» і «Акцизи (УКТ ЗЕД)» на основі спільного списку виправлень.</summary>
+/// <summary>Екрани «Назви товарів», «Акцизи (УКТ ЗЕД)» і «Мінусові залишки» на основі спільного списку виправлень.</summary>
 public static class ReviewPages
 {
     static string Waiting() => App.State.LoadError is { } e ? "Базу ARM не прочитано: " + e
@@ -38,6 +38,40 @@ public static class ReviewPages
                 s.Issues.HasFlag(NameIssue.Russian) ? "ru" : null, s.Issues.HasFlag(NameIssue.FromChain) ? "chain" : null,
             }.Where(x => x is not null)),
         }));
+        App.State.Changed += () => page.Dispatcher.Invoke(Load);
+        Load();
+        return page;
+    }
+
+    public static ReviewList Stock()
+    {
+        var page = new ReviewList();
+        page.Configure("Мінусові залишки",
+            "Товари, яких за даними ARM менше нуля. Зазвичай це означає, що прихід не внесли або продали не той код. Перерахуйте товар і впишіть справжній залишок.",
+            " ",
+            new[] { ("all", "Усі"), ("piece", "Штучні"), ("weight", "Вагові") },
+            new[]
+            {
+                new Col("Товар", nameof(FixRow.Name), ColKind.Bold, new DataGridLength(3, DataGridLengthUnitType.Star)),
+                new Col("Код", nameof(FixRow.Code), ColKind.Mono, DataGridLength.Auto),
+                new Col("Залишок в ARM", nameof(FixRow.Old), ColKind.Text, DataGridLength.Auto),
+                new Col("Новий залишок (можна змінити)", nameof(FixRow.New), ColKind.Edit, new DataGridLength(230)),
+            },
+            "нові залишки товарів", "Мінусові залишки",
+            new[] { "Код", "Товар", "Залишок в ARM", "Новий залишок" },
+            r => new[] { r.Code, r.Name, r.Old, r.New },
+            Waiting);
+
+        void Load()
+        {
+            page.Note.Text = App.State.ExportInfo is { } info
+                ? $"{info}. Після нього залишки могли змінитися, тому перед перевіркою зробіть новий експорт."
+                : "Увага: це залишки з копії бази каси, і вони часто неправильні. Щоб побачити справжні, зробіть в ARM «Сервіс → Експорт» номенклатури і вкажіть цей файл у Налаштуваннях.";
+            page.SetRows(App.State.NegativeStock.Select(p => new FixRow
+            {
+                Code = p.Code, Name = p.Name, Old = p.Quantity.ToString("0.###"), New = "0", Reason = "", Kind = p.ByWeight ? "weight" : "piece",
+            }));
+        }
         App.State.Changed += () => page.Dispatcher.Invoke(Load);
         Load();
         return page;

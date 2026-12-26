@@ -46,7 +46,7 @@
                                 <StackPanel>
                                     <TextBlock Text="Прийняти товар" FontSize="26" FontWeight="Bold" Foreground="White" />
                                     <TextBlock Margin="0,6,0,0" FontSize="16" LineHeight="24" Foreground="#E8F1FB" TextWrapping="Wrap"
-                                               Text="Відскануйте QR-код з чека, сфотографуйте чек чи накладну або відкрийте файл накладної. Програма сама знайде товари в ARM, а ви лише перевірите." />
+                                               Text="Відкрийте файл накладної з додатка «Накладні» на телефоні. Програма сама знайде товари в ARM, а ви лише перевірите." />
                                 </StackPanel>
                             </DockPanel>
                         </Border>
@@ -84,9 +84,9 @@
                 </Button>
                 <Button Style="{StaticResource Tile}" Tag="stock" Click="Go_Click">
                     <StackPanel>
-                        <TextBlock Text="Скоро" FontSize="22" FontWeight="Bold" Foreground="{StaticResource Muted}" Margin="0,8,0,6" />
+                        <TextBlock x:Name="StockCount" Text="…" FontSize="36" FontWeight="Bold" Foreground="{StaticResource Warn}" />
                         <TextBlock Text="Мінусові залишки" FontSize="18" FontWeight="SemiBold" Margin="0,8,0,0" />
-                        <TextBlock Text="Пропонуємо поставити 0" Style="{StaticResource Note}" Margin="0,8,0,0" />
+                        <TextBlock x:Name="StockNote" Style="{StaticResource Note}" Margin="0,8,0,0" />
                     </StackPanel>
                 </Button>
             </WrapPanel>

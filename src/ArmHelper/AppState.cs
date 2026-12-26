@@ -15,6 +15,10 @@ public sealed class AppState
     public List<PriceSuggestion> Suggestions { get; private set; } = new();
     public List<NameSuggestion> NameSuggestions { get; private set; } = new();
     public List<ExciseSuggestion> ExciseSuggestions { get; private set; } = new();
+
+    /// <summary>Товари з мінусовим залишком, найбільший мінус перший.</summary>
+    public List<Product> NegativeStock => Products.Where(p => p.Quantity < 0).OrderBy(p => p.Quantity).ToList();
+
     public DateTime? LastMarketCheck { get; private set; }
     public string? LoadError { get; private set; }
 

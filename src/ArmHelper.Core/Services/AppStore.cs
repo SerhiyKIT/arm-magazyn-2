@@ -22,6 +22,7 @@ public sealed class AppStore
             CREATE TABLE IF NOT EXISTS chain_catalog(
               chain TEXT NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL, price REAL NOT NULL,
               by_weight INTEGER NOT NULL, seen_at TEXT NOT NULL, PRIMARY KEY(chain, url));
+            CREATE TABLE IF NOT EXISTS invoice_pair(key TEXT PRIMARY KEY, arm_code TEXT NOT NULL);
             """);
     }
 
@@ -127,6 +128,30 @@ public sealed class AppStore
         cmd.CommandText = "DELETE FROM market_price WHERE code=$c";
         var p = cmd.Parameters.Add("$c", SqliteType.Text);
         foreach (var code in codes) { p.Value = code; cmd.ExecuteNonQuery(); }
+        tx.Commit();
+    }
+
+    /// <summary>Підтверджені пари «товар постачальника → код ARM» (ключі див. <see cref="InvoiceMatcher.PairKeys"/>).</summary>
+    public Dictionary<string, string> LoadPairs()
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT key, arm_code FROM invoice_pair";
+        using var r = cmd.ExecuteReader();
+        var d = new Dictionary<string, string>();
+        while (r.Read()) d[r.GetString(0)] = r.GetString(1);
+        return d;
+    }
+
+    public void SavePairs(IEnumerable<(string key, string armCode)> pairs)
+    {
+        using var c = Open();
+        using var tx = c.BeginTransaction();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "INSERT INTO invoice_pair(key, arm_code) VALUES($k,$a) ON CONFLICT(key) DO UPDATE SET arm_code=$a";
+        var k = cmd.Parameters.Add("$k", SqliteType.Text);
+        var a = cmd.Parameters.Add("$a", SqliteType.Text);
+        foreach (var (key, code) in pairs) { k.Value = key; a.Value = code; cmd.ExecuteNonQuery(); }
         tx.Commit();
     }
 
