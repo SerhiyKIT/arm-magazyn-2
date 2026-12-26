@@ -17,14 +17,18 @@ public sealed record Col(string Header, string Path, ColKind Kind, DataGridLengt
 
 /// <summary>
 /// Спільний екран списку виправлень: «таблетки»-фільтри, пошук, галочки, правка пропозиції,
-/// підтвердження перед дією, збереження у файл для Excel. Лише читання ARM.
+/// підтвердження перед дією, збереження у файл для Excel. Назви можна змінити й прямо в ARM.
 /// </summary>
 public partial class ReviewList : UserControl
 {
     readonly ObservableCollection<FixRow> _rows = new();
     readonly ListCollectionView _view;
     string _kind = "all";
-    bool _askAll;
+    bool _askAll, _askArm, _askReal, _busy;
+    /// <summary>Чи можна змінювати ці дані прямо в ARM (зараз лише назви товарів).</summary>
+    /// <summary>Назви змінюються по одній, тому великий список ділимо на частини.</summary>
+    const int MaxNames = 200;
+    public bool WritesNames { get; init; }
     string? _lastFile;
     string _what = "";
     string _filePrefix = "Список";
@@ -96,6 +100,7 @@ public partial class ReviewList : UserControl
         _rows.Clear();
         foreach (var r in rows)
         {
+            if (WritesNames && App.State.ArmReal) r.Selected = false; // у справжню базу йде лише те, що людина позначила сама
             r.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(FixRow.Selected)) UpdateCounts(); };
             _rows.Add(r);
         }
@@ -127,6 +132,12 @@ public partial class ReviewList : UserControl
         SelBtn.Content = $"Зберегти вибране ({sel})";
         AllBtn.IsEnabled = _rows.Count > 0;
         SelBtn.IsEnabled = sel > 0;
+        if (WritesNames)
+        {
+            ArmBtn.Visibility = Visibility.Visible;
+            SelBtn.Style = (Style)FindResource("Btn");
+            ArmWriteUi.Button(ArmBtn, sel, _busy);
+        }
         var shown = _view.Cast<FixRow>().ToList();
         AllBox.IsChecked = shown.Count > 0 && shown.All(r => r.Selected);
         Empty.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -148,17 +159,43 @@ public partial class ReviewList : UserControl
 
     void AskFor(bool all)
     {
-        _askAll = all;
+        _askAll = all; _askArm = false;
         AskTitle.Text = "Зберегти список у файл?";
         AskText.Text = $"Що зберігаємо: {_what}. Кількість: {Chosen().Count()}.\nУсе буде збережено саме так, як показано в таблиці.";
+        AskNote.Text = "Список збережеться у файл, який відкривається в Excel. В ARM нічого не зміниться."; AskYes.Content = "Так, зберегти";
         Ask.Visibility = Visibility.Visible;
     }
 
     void AskNo_Click(object sender, RoutedEventArgs e) => Ask.Visibility = Visibility.Collapsed;
 
-    void AskYes_Click(object sender, RoutedEventArgs e)
+    void Arm_Click(object sender, RoutedEventArgs e)
+    {
+        _askAll = false; _askArm = true; _askReal = App.State.ArmReal;
+        var rows = Chosen().Take(MaxNames).ToList();
+        AskTitle.Text = ArmWriteUi.Title("назви", _askReal);
+        AskText.Text = ArmWriteUi.Sample(rows.Select(r => $"{r.Old} → {r.New}"));
+        AskNote.Text = (Chosen().Count() > MaxNames ? $"За один раз змінюється до {MaxNames} назв, решта лишиться у списку. " : "") + ArmWriteUi.Note(_askReal);
+        AskYes.Content = $"Так, змінити назви ({rows.Count})";
+        Ask.Visibility = Visibility.Visible;
+    }
+
+    async Task WriteArm()
+    {
+        var rows = Chosen().Take(MaxNames).ToList();
+        _busy = true; UpdateCounts();
+        var (done, text, log) = await ArmWriteUi.RunAsync(false, _askReal, rows.Select(r => new ArmEdit(r.Code, r.Name, r.Old, r.New)).ToList(), Say);
+        foreach (var r in _rows.Where(r => done.Contains(r.Code)).ToList()) _rows.Remove(r);
+        _busy = false; Refresh();
+        _lastFile = log;
+        Say(text);
+    }
+
+    void Say(string text) { ToastText.Text = text; Toast.Visibility = Visibility.Visible; }
+
+    async void AskYes_Click(object sender, RoutedEventArgs e)
     {
         Ask.Visibility = Visibility.Collapsed;
+        if (_askArm) { await WriteArm(); return; }
         var rows = Chosen().ToList();
         var file = Path.Combine(AppPaths.ExportDir, $"{_filePrefix} {DateTime.Now:yyyy-MM-dd HH-mm}.csv");
         var sb = new StringBuilder();

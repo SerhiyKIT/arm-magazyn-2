@@ -94,6 +94,65 @@ public sealed class AppState
             .ToList();
     }
 
+    // ---------- Вхід в ARM і запис ----------
+
+    public const string ArmKeyName = "arm";
+    ArmTestBase? _test;
+
+    public bool ArmTest => Settings.ArmMode == "test";
+    public bool ArmReal => Settings.ArmMode == "real";
+    public bool ArmSignedIn => ArmTest || ArmReal;
+    public string ArmBaseTitle => ArmReal ? "справжня база магазину" : "тестова база";
+
+    /// <summary>Тестова база на цьому комп'ютері; під час першого входу заповнюється копією товарів.</summary>
+    async Task<ArmTestBase> TestBaseAsync(bool reset)
+    {
+        var products = Products;
+        return _test = await Task.Run(() =>
+        {
+            var b = _test ?? new ArmTestBase(AppPaths.ArmTestDb);
+            if (reset || b.Count == 0) b.Reset(products, Arm.LoadCards());
+            return b;
+        });
+    }
+
+    public async Task SignInTestAsync(bool reset)
+    {
+        if (Products.Count == 0) throw new InvalidOperationException("Товари ще не прочитано. Зачекайте кілька секунд і спробуйте ще раз.");
+        using (var api = new ArmApiClient(ArmTestBase.TestKey, await TestBaseAsync(reset))) await api.PingAsync();
+        SetArmMode("test");
+    }
+
+    /// <summary>Перевіряє ключ безпечним запитом і лише тоді зберігає його у сховищі паролів Windows.</summary>
+    public async Task SignInRealAsync(string key)
+    {
+        if (!ArmApiClient.LooksLikeKey(key)) throw new InvalidOperationException("Це не схоже на ключ API з ARM: він починається з «a13k1.» і має 72 символи.");
+        if (key.Trim() == ArmTestBase.TestKey) throw new InvalidOperationException("Це ключ тестової бази.");
+        using (var api = new ArmApiClient(key)) await api.PingAsync();
+        SecretStore.Save(ArmKeyName, key.Trim());
+        SetArmMode("real");
+    }
+
+    /// <summary>Вихід: ключ видаляється з цього комп'ютера. В ARM він лишається чинним.</summary>
+    public void SignOutArm() { SecretStore.Delete(ArmKeyName); SetArmMode(""); }
+
+    void SetArmMode(string mode) { Settings.ArmMode = mode; Settings.Save(); Changed?.Invoke(); }
+
+    /// <summary>Записує зміни в базу, в яку ввійшли. <paramref name="expectReal"/> — що саме підтвердила людина.</summary>
+    public async Task<(List<ArmEditResult> results, string? log)> WriteArmAsync(bool prices, bool expectReal, IReadOnlyCollection<ArmEdit> edits, IProgress<int> progress)
+    {
+        if (!ArmSignedIn || ArmReal != expectReal) throw new InvalidOperationException("Вхід в ARM змінився. Повторіть дію.");
+        ArmApiClient api;
+        if (ArmReal) api = new ArmApiClient(SecretStore.Load(ArmKeyName) is { Length: > 0 } k ? k : throw new InvalidOperationException("Ключ ARM не знайдено. Увійдіть ще раз у Налаштуваннях."));
+        else api = new ArmApiClient(ArmTestBase.TestKey, await TestBaseAsync(false));
+        using (api)
+        {
+            var w = new ArmWriter(api, AppPaths.ArmLogDir);
+            var r = await Task.Run(() => prices ? w.ChangePricesAsync(edits, progress) : w.RenameAsync(edits, progress));
+            return (r, w.LogFile);
+        }
+    }
+
     /// <summary>Скільки наших товарів знайдено за назвою в каталозі мережі під час останнього зіставлення.</summary>
     public Dictionary<string, int> Matched { get; } = new();
 

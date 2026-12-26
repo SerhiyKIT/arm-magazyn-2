@@ -12,6 +12,10 @@ public static class AppPaths
     public static string AppDb => Path.Combine(DataDir, "app.db");
     public static string ArmSnapshot => Path.Combine(DataDir, "arm_snapshot.mdb");
     public static string ExportDir => Path.Combine(DataDir, "Експорт");
+    /// <summary>Тестова база для перевірки запису. Зі справжньою базою ARM не пов'язана.</summary>
+    public static string ArmTestDb => Path.Combine(DataDir, "arm-test.db");
+    /// <summary>Попередні значення перед кожним записом в ARM.</summary>
+    public static string ArmLogDir => Path.Combine(DataDir, "Журнал змін");
 
     public static void Ensure()
     {
@@ -60,6 +64,9 @@ public sealed class AppSettings
 
     /// <summary>Який ШІ використовувати: "gemini" (типово, безкоштовний ключ) або "claude".</summary>
     public string AiProvider { get; set; } = "gemini";
+
+    /// <summary>Куди програма записує ціни й назви: "" (ще не ввійшли), "test" (тестова база) або "real" (справжня база ARM).</summary>
+    public string ArmMode { get; set; } = "";
 
     /// <summary>Великий текст в усій програмі (для зручності за касою).</summary>
     public bool BigText { get; set; }

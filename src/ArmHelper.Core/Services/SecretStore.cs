@@ -5,7 +5,7 @@ using System.Text;
 namespace ArmHelper.Core.Services;
 
 /// <summary>
-/// Ключі ШІ у сховищі паролів Windows (Диспетчер облікових даних), записи «MiyMagazyn:gemini» тощо.
+/// Ключі ШІ та ключ ARM («arm») у сховищі паролів Windows (Диспетчер облікових даних), записи «MiyMagazyn:gemini» тощо.
 /// Самих ключів у файлах програми немає.
 /// </summary>
 public static class SecretStore

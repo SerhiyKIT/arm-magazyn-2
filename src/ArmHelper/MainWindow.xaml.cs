@@ -69,10 +69,11 @@ public partial class MainWindow : Window
         }
         else
         {
+            var arm = s.ArmReal ? "Запис: СПРАВЖНЯ база ARM" : s.ArmTest ? "Запис: тестова база" : "Запис в ARM вимкнено";
             var when = s.Arm.SourceChangedAt is { } t ? t.ToString("dd.MM.yyyy HH:mm") : "—";
             DbStatus.Text = s.ExportInfo is { } ex
-                ? $"Товарів: {s.Products.Count}\n{ex}\nПрограма лише читає файли ARM"
-                : $"База ARM: {s.Products.Count} товарів\nОстанні зміни в базі: {when}\nПрограма лише читає копію бази";
+                ? $"Товарів: {s.Products.Count}\n{ex}\n{arm}"
+                : $"База ARM: {s.Products.Count} товарів\nОстанні зміни в базі: {when}\n{arm}";
         }
         Badge(PricesBadge, PricesBadgeText, s.Suggestions.Count);
         Badge(NamesBadge, NamesBadgeText, s.NameSuggestions.Count);

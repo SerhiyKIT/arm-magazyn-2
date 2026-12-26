@@ -42,7 +42,9 @@ public partial class SettingsPage : UserControl
         (s.AiProvider == AiKeyCheck.Claude ? AiClaude : AiGemini).IsChecked = true;
         LoadKey(s.AiProvider == AiKeyCheck.Claude ? AiKeyCheck.Claude : AiKeyCheck.Gemini);
         SavedMsg.Text = "";
+        (App.State.ArmReal ? ArmRealChip : ArmTestChip).IsChecked = true;
         _loading = false;
+        ShowArm();
     }
 
     void LoadKey(string provider)
@@ -106,6 +108,52 @@ public partial class SettingsPage : UserControl
         TestMsg.Foreground = ok ? new SolidColorBrush(Color.FromRgb(0x0E, 0x7A, 0x0D)) : new SolidColorBrush(Color.FromRgb(0xB3, 0x26, 0x1E));
         TestBtn.IsEnabled = true;
     }
+
+    // ---------- Вхід в ARM ----------
+
+    void ShowArm()
+    {
+        var st = App.State;
+        var real = ArmRealChip.IsChecked == true;
+        ArmStatus.Text = st.ArmReal ? "Ви ввійшли у СПРАВЖНЮ базу магазину. Зміни цін і назв одразу діятимуть у магазині."
+            : st.ArmTest ? "Ви ввійшли в тестову базу. Справжня база не змінюється." : "Вхід не виконано: програма нічого не змінює в ARM.";
+        ArmStatus.Foreground = (Brush)FindResource(st.ArmReal ? "WarnText" : "Text");
+        ArmHint.Text = real
+            ? "Ключ видає адміністратору програма «Склад»: меню «Інформація про ліцензію», кнопка отримання ключа API. Ключ відкриває всю базу, тому нікому його не надсилайте. Він зберігається лише на цьому комп'ютері, у сховищі паролів Windows. Перед першими змінами зробіть у «Складі» «Сервіс → Резервна копія»."
+            : "Окремий файл на цьому комп'ютері з копією товарів. Тут можна безпечно спробувати зміну цін і назв: запити до ARM не надсилаються.";
+        ArmKeyPanel.Visibility = real ? Visibility.Visible : Visibility.Collapsed;
+        ArmResetBtn.Visibility = !real && st.ArmTest ? Visibility.Visible : Visibility.Collapsed;
+        ArmOutBtn.Visibility = st.ArmSignedIn ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    void Arm_Checked(object sender, RoutedEventArgs e) { if (!_loading && IsInitialized) { ArmMsg.Text = ""; ShowArm(); } }
+
+    async Task ArmDo(Func<Task> action, string done)
+    {
+        ArmInBtn.IsEnabled = ArmResetBtn.IsEnabled = ArmOutBtn.IsEnabled = false;
+        ArmMsg.Foreground = (Brush)FindResource("Muted"); ArmMsg.Text = "Зачекайте…";
+        try
+        {
+            await action();
+            ArmMsg.Foreground = new SolidColorBrush(Color.FromRgb(0x0E, 0x7A, 0x0D)); ArmMsg.Text = done;
+        }
+        catch (Exception ex) { ArmMsg.Foreground = (Brush)FindResource("WarnText"); ArmMsg.Text = ex.Message; }
+        ArmInBtn.IsEnabled = ArmResetBtn.IsEnabled = ArmOutBtn.IsEnabled = true;
+        ShowArm();
+    }
+
+    async void ArmIn_Click(object sender, RoutedEventArgs e)
+    {
+        if (ArmRealChip.IsChecked == true)
+            await ArmDo(async () => { await App.State.SignInRealAsync(ArmKey.Password); ArmKey.Clear(); }, "Ключ працює, вхід виконано. У базі нічого не змінено.");
+        else await ArmDo(() => App.State.SignInTestAsync(false), "Вхід у тестову базу виконано.");
+    }
+
+    async void ArmReset_Click(object sender, RoutedEventArgs e) =>
+        await ArmDo(() => App.State.SignInTestAsync(true), "Тестову базу заповнено заново.");
+
+    async void ArmOut_Click(object sender, RoutedEventArgs e) =>
+        await ArmDo(() => { App.State.SignOutArm(); return Task.CompletedTask; }, "Ви вийшли. Ключ видалено з цього комп'ютера.");
 
     void Browse_Click(object sender, RoutedEventArgs e)
     {
