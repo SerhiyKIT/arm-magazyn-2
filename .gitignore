@@ -19,7 +19,8 @@ report.html
 .env.*
 *.key
 *.pem
-secrets*
+secrets.*
+secrets/
 config.local.*
 
 # Python / Node (на майбутнє)
