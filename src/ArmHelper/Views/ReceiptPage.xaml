@@ -138,6 +138,8 @@
 
         <v:PairsView x:Name="Pairs" Visibility="Collapsed" />
 
+        <v:PostingView x:Name="PostingWindow" Visibility="Collapsed" />
+
         <Border x:Name="Toast" Background="{StaticResource Text}" CornerRadius="10" Padding="18,12,14,12"
                 HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="24" Visibility="Collapsed" MaxWidth="640">
             <DockPanel>

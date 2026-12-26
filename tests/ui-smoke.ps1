@@ -93,8 +93,15 @@ try {
     Click 'Закрити'
 
     Click 'Файл для ARM'
+    [void](WaitText 'Виберіть, як оплачено накладну')
+    $o = WaitFor { Find 'Оплата із загальної каси' } 'спосіб оплати'
+    $o.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    [void](WaitText 'інакше ARM не дасть провести')
+    Shot '4-oplata'
+    Click 'Створити файл'
+    [void](WaitText 'Спосіб оплати: «Оплата із загальної каси»')
     [void](WaitText 'Немає в копії каси: креветки в панцирі')
-    Shot '4-upm'
+    Shot '5-upm'
     $upm = Get-ChildItem "$data\Експорт" -Filter '*.UPM'
     if (@($upm).Count -ne 1) { throw 'Файл .UPM не створено.' }
     Write-Host "Готово: $($upm.Name), $($upm.Length) байтів"

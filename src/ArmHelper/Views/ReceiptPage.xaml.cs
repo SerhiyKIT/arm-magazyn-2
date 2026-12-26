@@ -44,6 +44,7 @@ public partial class ReceiptPage : UserControl
         App.State.Changed += () => Dispatcher.Invoke(ProductsChanged);
         Pairs.Deleted += PairDeleted;
         Pairs.Restored += Rematch;
+        PostingWindow.Accepted += CreateUpm;
     }
 
     void Pairs_Click(object sender, RoutedEventArgs e) => Pairs.Open();
@@ -204,7 +205,7 @@ public partial class ReceiptPage : UserControl
     /// <summary>Експорт номенклатури старший за добу міг відстати від цін в ARM, а накладна поверне старі ціни.</summary>
     static readonly TimeSpan PricesFresh = TimeSpan.FromHours(24);
 
-    async void Upm_Click(object sender, RoutedEventArgs e)
+    void Upm_Click(object sender, RoutedEventArgs e)
     {
         var open = _rows.Count(r => r.Kind != "ok");
         if (open > 0) { ShowToast($"Спершу підтвердьте товари: лишилося {open}.", null); return; }
@@ -214,6 +215,12 @@ public partial class ReceiptPage : UserControl
             ShowToast("Потрібні сьогоднішні ціни з ARM, інакше накладна може повернути старі. Зробіть у складі Сервіс → Експорт → Excel, укажіть файл у «Налаштуваннях» і повторіть.", null);
             return;
         }
+        PostingWindow.Open(_invoice!, _rows.Sum(r => Math.Round((r.Line.Quantity ?? 0) * (r.Line.Cost ?? 0), 2, MidpointRounding.AwayFromZero)),
+            _rows.Sum(r => (r.Line.Quantity ?? 0) * r.Match.Product!.Price));
+    }
+
+    async void CreateUpm(Posting posting)
+    {
         UpmBtn.IsEnabled = false;
         try
         {
@@ -222,13 +229,13 @@ public partial class ReceiptPage : UserControl
             var file = Path.Combine(AppPaths.ExportDir, $"Накладна {FileId()} {DateTime.Now:yyyy-MM-dd HH-mm}.UPM");
             File.WriteAllBytes(file, data);
             var warn = "";
-            if (InvoiceChecks.TotalDifference(_invoice!) is { } diff && diff != 0) warn += $" Увага: сума рядків не збігається з підсумком накладної на {diff:N2} грн.";
+            if (InvoiceChecks.TotalDifference(_invoice!) is { } diff && diff != 0) warn += $"Увага: сума рядків не збігається з підсумком накладної на {diff:N2} грн.";
             // Категорію й позначку «без знижки» беремо з копії бази каси; у нового товару їх там ще немає, і у файлі стоять нулі.
             var noCard = _rows.Select(r => r.Match.Product!).Where(p => !cards.ContainsKey(p.Code)).Select(p => p.Name).Distinct().ToList();
-            if (noCard.Count > 0) warn += $" Немає в копії каси: {string.Join(", ", noCard)}. Після імпорту перевірте в ARM категорію цих товарів.";
-            ShowToast($"Готово: «{Path.GetFileName(file)}». У складі відкрийте Накладні → Сервіс → Імпорт накладної, а перед проведенням перевірте суму.{warn}", file);
+            if (noCard.Count > 0) warn += $"{(warn.Length > 0 ? " " : "")}Немає в копії каси: {string.Join(", ", noCard)}. Після імпорту перевірте в ARM категорію цих товарів.";
+            PostingWindow.ShowDone(posting, file, warn);
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException) { ShowToast("Файл не збережено. " + ex.Message, null); }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException) { PostingWindow.Close(); ShowToast("Файл не збережено. " + ex.Message, null); }
         finally { UpmBtn.IsEnabled = true; }
     }
 
@@ -256,9 +263,7 @@ public partial class ReceiptPage : UserControl
     {
         if (_lastFile is not null && File.Exists(_lastFile))
         {
-            // Для .UPM в Windows немає програми, тож показуємо файл у папці.
-            if (Path.GetExtension(_lastFile).Equals(".UPM", StringComparison.OrdinalIgnoreCase)) Process.Start("explorer.exe", $"/select,\"{_lastFile}\"");
-            else Process.Start(new ProcessStartInfo(_lastFile) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(_lastFile) { UseShellExecute = true });
         }
     }
 }
