@@ -85,6 +85,17 @@ public sealed class ArmDatabase
         return list;
     }
 
+    /// <summary>Поля карток для файлу накладної (.UPM).</summary>
+    public Dictionary<string, ArmCard> LoadCards()
+    {
+        using var c = Open();
+        static int Int(object v) => v is DBNull ? 0 : Convert.ToInt32(v);
+        var d = new Dictionary<string, ArmCard>();
+        foreach (DataRow r in Query(c, "SELECT Code, Sh, Cat, Noskid FROM [Main]").Rows)
+            d.TryAdd(Convert.ToString(r["Code"])?.Trim() ?? "", new ArmCard(Int(r["Sh"]), Int(r["Cat"]), Int(r["Noskid"])));
+        return d;
+    }
+
     /// <summary>Коди УКТ ЗЕД (Codes_to_codes) і позначки акцизу (Main_etax).</summary>
     public ExciseData LoadExcise()
     {

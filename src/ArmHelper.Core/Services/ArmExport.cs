@@ -71,7 +71,7 @@ public static class ArmExport
         foreach (DataRow r in t.Rows.Cast<DataRow>().Skip(1))
         {
             var c = Convert.ToString(r[code])?.Trim() ?? "";
-            if (c.Length == 0) continue;
+            if (c.Length == 0 || c.EndsWith(':')) continue; // останній рядок експорту — підсумок «Разом:», а не товар
             list.Add(new Product(c, Convert.ToString(r[name])?.Trim() ?? "",
                 Num(r, cost), Num(r, price), Num(r, qty), weight >= 0 && Num(r, weight) == 1, ""));
         }

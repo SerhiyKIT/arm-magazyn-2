@@ -25,6 +25,9 @@ public sealed class AppState
     /// <summary>Звідки взято товари, якщо з файлу експорту ARM (null — з копії бази каси).</summary>
     public string? ExportInfo { get; private set; }
 
+    /// <summary>Коли зроблено експорт, з якого взято товари; null, якщо їх взято з копії бази каси.</summary>
+    public DateTime? ExportedAt { get; private set; }
+
     public event Action? Changed;
 
     readonly object _saveGate = new();
@@ -45,6 +48,7 @@ public sealed class AppState
             LoadError = null;
             (Products, var excise) = await Task.Run(() => { Arm.RefreshSnapshot(); return (Arm.LoadProducts(), Arm.LoadExcise()); });
             ExportInfo = null;
+            ExportedAt = null;
             // Свіжий експорт з сервера ARM, якщо вказано: товари, назви й ціни беремо з нього,
             // категорії й акцизи — з копії бази каси.
             if (Settings.ArmExportPath is { Length: > 0 } exp && File.Exists(exp))
@@ -52,7 +56,8 @@ public sealed class AppState
                 var fromExport = await Task.Run(() => ArmExport.Load(exp));
                 var cats = Products.GroupBy(p => p.Code).ToDictionary(g => g.Key, g => g.First().Category);
                 Products = fromExport.Select(p => p with { Category = cats.GetValueOrDefault(p.Code, "") }).ToList();
-                ExportInfo = $"Експорт з ARM від {File.GetLastWriteTime(exp):dd.MM.yyyy HH:mm}";
+                ExportedAt = File.GetLastWriteTime(exp);
+                ExportInfo = $"Експорт з ARM від {ExportedAt:dd.MM.yyyy HH:mm}";
             }
             ExciseSuggestions = await Task.Run(() => ExciseAdvisor.CheckAll(Products, excise));
             Recalculate();

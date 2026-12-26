@@ -15,7 +15,7 @@ namespace ArmHelper.Views;
 
 /// <summary>
 /// «Прихід товару»: файл з Android-додатка → товари ARM → перевірка людиною → список у файл.
-/// В ARM нічого не записується.
+/// Файл .UPM людина імпортує в ARM сама, програма в ARM нічого не записує.
 /// </summary>
 public partial class ReceiptPage : UserControl
 {
@@ -169,8 +169,7 @@ public partial class ReceiptPage : UserControl
 
     void Save_Click(object sender, RoutedEventArgs e)
     {
-        var id = string.Concat((_invoice!.Number ?? "без номера").Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c));
-        var file = Path.Combine(AppPaths.ExportDir, $"Прихід {id} {DateTime.Now:yyyy-MM-dd HH-mm}.csv");
+        var file = Path.Combine(AppPaths.ExportDir, $"Прихід {FileId()} {DateTime.Now:yyyy-MM-dd HH-mm}.csv");
         var sb = new StringBuilder();
         void Row(params string[] cells) => sb.AppendLine(string.Join(";", cells));
         Row("Код в ARM", "Назва в ARM", "Кількість", "Од.", "Закупка", "Сума", "Ціна продажу (не змінюється)", "У накладній", "Стан");
@@ -182,6 +181,34 @@ public partial class ReceiptPage : UserControl
         var open = _rows.Count(r => r.Kind != "ok");
         ShowToast($"Збережено у файл «{Path.GetFileName(file)}». {(open > 0 ? $"Не підтверджено рядків: {open}. " : "")}В ARM нічого не змінено.", file);
     }
+
+    /// <summary>Експорт номенклатури старший за добу міг відстати від цін в ARM, а накладна поверне старі ціни.</summary>
+    static readonly TimeSpan PricesFresh = TimeSpan.FromHours(24);
+
+    async void Upm_Click(object sender, RoutedEventArgs e)
+    {
+        var open = _rows.Count(r => r.Kind != "ok");
+        if (open > 0) { ShowToast($"Спершу підтвердьте товари: лишилося {open}.", null); return; }
+        if (_rows.FirstOrDefault(r => r.Problem.Length > 0) is { } bad) { ShowToast($"Виправте рядок «{bad.SupplierName}»: {bad.Problem}.", null); return; }
+        if (App.State.ExportedAt is not { } at || DateTime.Now - at > PricesFresh)
+        {
+            ShowToast("Потрібні сьогоднішні ціни з ARM, інакше накладна може повернути старі. Зробіть у складі Сервіс → Експорт → Excel, укажіть файл у «Налаштуваннях» і повторіть.", null);
+            return;
+        }
+        UpmBtn.IsEnabled = false;
+        try
+        {
+            var cards = await Task.Run(App.State.Arm.LoadCards);
+            var data = UpmFile.Write(UpmFile.Lines(_rows.Select(r => (r.Line, r.Match.Product!)), cards));
+            var file = Path.Combine(AppPaths.ExportDir, $"Накладна {FileId()} {DateTime.Now:yyyy-MM-dd HH-mm}.UPM");
+            File.WriteAllBytes(file, data);
+            ShowToast($"Готово: «{Path.GetFileName(file)}». Імпортуйте його в нову прибуткову накладну й перевірте суму перед проведенням.", file);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException) { ShowToast("Файл не збережено. " + ex.Message, null); }
+        finally { UpmBtn.IsEnabled = true; }
+    }
+
+    string FileId() => string.Concat((_invoice!.Number ?? "без номера").Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c));
 
     static string Q(string? s) => "\"" + Safe(s ?? "").Replace("\"", "\"\"") + "\"";
 
@@ -204,6 +231,10 @@ public partial class ReceiptPage : UserControl
     void ToastOpen_Click(object sender, RoutedEventArgs e)
     {
         if (_lastFile is not null && File.Exists(_lastFile))
-            Process.Start(new ProcessStartInfo(_lastFile) { UseShellExecute = true });
+        {
+            // Для .UPM в Windows немає програми, тож показуємо файл у папці.
+            if (Path.GetExtension(_lastFile).Equals(".UPM", StringComparison.OrdinalIgnoreCase)) Process.Start("explorer.exe", $"/select,\"{_lastFile}\"");
+            else Process.Start(new ProcessStartInfo(_lastFile) { UseShellExecute = true });
+        }
     }
 }
