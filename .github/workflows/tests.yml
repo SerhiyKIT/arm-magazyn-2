@@ -1,0 +1,54 @@
+name: Тести
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Програма для Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+      - name: Автотести
+        run: dotnet test tests/ArmHelper.Tests
+      - name: Збирання (32-біт, із середовищем .NET)
+        run: dotnet publish src/ArmHelper -c Release -r win-x86 --self-contained -o out
+      - name: Запуск програми на вигаданих даних
+        # Лише 32-бітний PowerShell бачить драйвер баз Access (Jet).
+        run: C:\Windows\SysWOW64\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\ui-smoke.ps1 -App out\MiyMagazyn.exe -Out screens
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screens
+          path: screens
+          retention-days: 7
+
+  android:
+    name: Android-додаток «Накладні»
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Автотести
+        run: ./gradlew --no-daemon :core:test :app:testDebugUnitTest
