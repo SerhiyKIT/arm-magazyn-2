@@ -202,7 +202,7 @@ public partial class ReceiptPage : UserControl
             var data = UpmFile.Write(UpmFile.Lines(_rows.Select(r => (r.Line, r.Match.Product!)), cards));
             var file = Path.Combine(AppPaths.ExportDir, $"Накладна {FileId()} {DateTime.Now:yyyy-MM-dd HH-mm}.UPM");
             File.WriteAllBytes(file, data);
-            ShowToast($"Готово: «{Path.GetFileName(file)}». Імпортуйте його в нову прибуткову накладну й перевірте суму перед проведенням.", file);
+            ShowToast($"Готово: «{Path.GetFileName(file)}». У складі відкрийте Накладні → Сервіс → Імпорт накладної, а перед проведенням перевірте суму.", file);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException) { ShowToast("Файл не збережено. " + ex.Message, null); }
         finally { UpmBtn.IsEnabled = true; }
