@@ -24,7 +24,10 @@ public static class ArmExport
         public const string Quantity = "Кільк";
     }
 
-    public static List<Product> Load(string path)
+    public static List<Product> Load(string path) => Parse(LoadTable(path));
+
+    /// <summary>Аркуш як є, перший рядок — назви стовпців.</summary>
+    public static DataTable LoadTable(string path)
     {
         if (Environment.Is64BitProcess)
             throw new InvalidOperationException("Читання файлів ARM працює лише в 32-бітній програмі.");
@@ -48,7 +51,7 @@ public static class ArmExport
             cmd.CommandText = $"SELECT * FROM [{sheet}]";
             var t = new DataTable();
             using (var a = new OleDbDataAdapter(cmd)) a.Fill(t);
-            return Parse(t);
+            return t;
         }
         finally { try { File.Delete(tmp); } catch { } }
     }

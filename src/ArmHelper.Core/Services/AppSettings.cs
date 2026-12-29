@@ -68,6 +68,10 @@ public sealed class AppSettings
     /// <summary>Куди програма записує ціни й назви: "" (ще не ввійшли), "test" (тестова база) або "real" (справжня база ARM).</summary>
     public string ArmMode { get; set; } = "";
 
+    /// <summary>Експорт, з якого зроблено останній файл для імпорту в ARM, і чи були там нові ціни (інакше назви).</summary>
+    public DateTime? ArmImportExport { get; set; }
+    public bool ArmImportPrices { get; set; }
+
     /// <summary>Великий текст в усій програмі (для зручності за касою).</summary>
     public bool BigText { get; set; }
 

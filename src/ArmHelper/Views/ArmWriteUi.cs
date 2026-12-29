@@ -11,9 +11,10 @@ public static class ArmWriteUi
     public static void Button(Button b, int selected, bool busy)
     {
         var st = App.State;
-        b.Content = busy ? "Зачекайте…" : !st.ArmSignedIn ? "Змінити в ARM: спершу ввійдіть" : st.ArmReal ? $"Змінити в ARM ({selected})" : $"Змінити в тестовій базі ({selected})";
-        b.IsEnabled = st.ArmSignedIn && selected > 0 && !busy;
-        b.ToolTip = "Вхід: Налаштування → «Вхід в ARM»";
+        b.Content = busy ? "Зачекайте…" : !st.ArmSignedIn ? $"Файл для імпорту в ARM ({selected})" : st.ArmReal ? $"Змінити в ARM ({selected})" : $"Змінити в тестовій базі ({selected})";
+        b.IsEnabled = selected > 0 && !busy;
+        b.ToolTip = st.ArmSignedIn ? "Вхід: Налаштування → «Вхід в ARM»"
+            : "Програма зробить файл, а ви імпортуєте його у «Складі». Ключ API не потрібен.";
         ToolTipService.SetShowOnDisabled(b, true);
     }
 
@@ -28,6 +29,25 @@ public static class ArmWriteUi
     public static string Note(bool real) =>
         (real ? "Нові значення одразу діятимуть у магазині. Переконайтеся, що сьогодні зроблено «Склад → Сервіс → Резервна копія». " : "Справжня база не зміниться. ")
         + "Спершу зміниться один товар, програма його перевірить і лише тоді змінить решту. Попередні значення збережуться у файл.";
+
+    public const string FileNote = "У файлі будуть лише вибрані товари, без кількості. В ARM нічого не зміниться, доки ви самі не імпортуєте файл. Перший раз візьміть один товар і перевірте його картку після імпорту.";
+
+    const string Steps = "У «Складі»:\n1. «Сервіс → Резервна копія».\n2. «Сервіс → Імпорт → Імпорт номенклатури (XLS)», виберіть цей файл.\n"
+        + "3. Стовпці: Код 1, Найменування 2, С-стм 3, Націнка 4, Ціна 5, Ш/В/С/С 6. «Кільк.» і «Накладна/чеки» не позначайте.\n"
+        + "4. «Передпрогляд»: ці товари мають оновлюватися, а не додаватися, і категорія не повинна змінитися. Якщо щось не так, натисніть «Закрити».\n5. «Імпортувати». Після цього зробіть новий експорт для програми.";
+
+    /// <summary>Файл для імпорту замість прямого запису: текст з кроками та шлях до файлу.</summary>
+    public static async Task<(string text, string? file)> SaveFileAsync(bool prices, List<ArmEdit> edits)
+    {
+        try
+        {
+            var (file, count, skipped) = await App.State.SaveArmFileAsync(prices, edits);
+            var miss = skipped.Count == 0 ? "" : $" Пропущено: {skipped.Count}. {skipped[0].Edit.Title}: {skipped[0].Note}";
+            return file is null ? ("Файл не створено." + miss, null)
+                : ($"Файл готовий, товарів: {count}.{miss}\n{file}\n\n{Steps}", file);
+        }
+        catch (Exception e) { return ("Файл не створено: " + e.Message, null); }
+    }
 
     /// <summary>Виконує запис і повертає коди змінених товарів, текст підсумку та файл звіту.</summary>
     public static async Task<(HashSet<string> done, string text, string? file)> RunAsync(bool prices, bool real, List<ArmEdit> edits, Action<string> say)

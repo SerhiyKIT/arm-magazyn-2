@@ -20,7 +20,7 @@ public partial class PricesPage : UserControl
     readonly ObservableCollection<PriceRow> _rows = new();
     readonly ListCollectionView _view;
     CancellationTokenSource? _cts;
-    bool _askAll, _askArm, _askReal, _busy;
+    bool _askAll, _askArm, _askReal, _askFile, _busy;
     string? _lastFile;
 
     public PricesPage()
@@ -41,7 +41,7 @@ public partial class PricesPage : UserControl
         _rows.Clear();
         foreach (var s in App.State.Suggestions)
         {
-            var r = new PriceRow(s) { Selected = !App.State.ArmReal }; // у справжню базу йде лише те, що людина позначила сама
+            var r = new PriceRow(s) { Selected = App.State.ArmTest }; // у справжню базу йде лише те, що людина позначила сама
             r.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(PriceRow.Selected)) UpdateCounts(); };
             _rows.Add(r);
         }
@@ -183,15 +183,16 @@ public partial class PricesPage : UserControl
 
     void Arm_Click(object sender, RoutedEventArgs e)
     {
-        _askAll = false; _askArm = true; _askReal = App.State.ArmReal;
+        _askAll = false; _askArm = true; _askReal = App.State.ArmReal; _askFile = !App.State.ArmSignedIn;
+        if (_askFile && App.State.ArmFileBlocked(true) is { } why) { ShowToast(why, null); return; }
         var rows = Chosen().ToList();
         var good = rows.Where(r => r.NewPriceValue is not null).ToList();
         if (good.Count == 0) { ShowToast("Немає рядків з правильною новою ціною.", null); return; }
-        AskTitle.Text = ArmWriteUi.Title("ціни", _askReal);
+        AskTitle.Text = _askFile ? "Створити файл цін для імпорту в ARM?" : ArmWriteUi.Title("ціни", _askReal);
         AskText.Text = ArmWriteUi.Sample(good.Select(r => $"{r.Name}: {r.Our} → {PriceRow.Money(r.NewPriceValue!.Value)}"))
                        + (rows.Count > good.Count ? $"\nУ {rows.Count - good.Count} рядках ціна введена з помилкою — їх буде пропущено." : "");
-        AskNote.Text = ArmWriteUi.Note(_askReal);
-        AskYes.Content = $"Так, змінити ціни ({good.Count})";
+        AskNote.Text = _askFile ? ArmWriteUi.FileNote : ArmWriteUi.Note(_askReal);
+        AskYes.Content = _askFile ? $"Так, створити файл ({good.Count})" : $"Так, змінити ціни ({good.Count})";
         Ask.Visibility = Visibility.Visible;
     }
 
@@ -199,9 +200,15 @@ public partial class PricesPage : UserControl
     {
         var rows = Chosen().Where(r => r.NewPriceValue is not null).ToList();
         _busy = true; UpdateCounts();
-        var (done, text, log) = await ArmWriteUi.RunAsync(true, _askReal,
-            rows.Select(r => new ArmEdit(r.Code, r.Name, ArmWriter.PriceText(r.S.Product.Price), ArmWriter.PriceText(r.NewPriceValue!.Value))).ToList(),
-            t => ShowToast(t, null));
+        var edits = rows.Select(r => new ArmEdit(r.Code, r.Name, ArmWriter.PriceText(r.S.Product.Price), ArmWriter.PriceText(r.NewPriceValue!.Value))).ToList();
+        if (_askFile)
+        {
+            var (note, file) = await ArmWriteUi.SaveFileAsync(true, edits);
+            _busy = false; UpdateCounts();
+            ShowToast(note, file);
+            return;
+        }
+        var (done, text, log) = await ArmWriteUi.RunAsync(true, _askReal, edits, t => ShowToast(t, null));
         foreach (var r in _rows.Where(r => done.Contains(r.Code)).ToList()) _rows.Remove(r);
         _busy = false; UpdateCounts();
         ShowToast(text, log);

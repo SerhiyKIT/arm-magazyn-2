@@ -24,7 +24,7 @@ public partial class ReviewList : UserControl
     readonly ObservableCollection<FixRow> _rows = new();
     readonly ListCollectionView _view;
     string _kind = "all";
-    bool _askAll, _askArm, _askReal, _busy;
+    bool _askAll, _askArm, _askReal, _askFile, _busy;
     /// <summary>Чи можна змінювати ці дані прямо в ARM (зараз лише назви товарів).</summary>
     /// <summary>Назви змінюються по одній, тому великий список ділимо на частини.</summary>
     const int MaxNames = 200;
@@ -100,7 +100,7 @@ public partial class ReviewList : UserControl
         _rows.Clear();
         foreach (var r in rows)
         {
-            if (WritesNames && App.State.ArmReal) r.Selected = false; // у справжню базу йде лише те, що людина позначила сама
+            if (WritesNames && !App.State.ArmTest) r.Selected = false; // у справжню базу йде лише те, що людина позначила сама
             r.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(FixRow.Selected)) UpdateCounts(); };
             _rows.Add(r);
         }
@@ -170,12 +170,13 @@ public partial class ReviewList : UserControl
 
     void Arm_Click(object sender, RoutedEventArgs e)
     {
-        _askAll = false; _askArm = true; _askReal = App.State.ArmReal;
+        _askAll = false; _askArm = true; _askReal = App.State.ArmReal; _askFile = !App.State.ArmSignedIn;
+        if (_askFile && App.State.ArmFileBlocked(false) is { } why) { _lastFile = null; Say(why); return; }
         var rows = Chosen().Take(MaxNames).ToList();
-        AskTitle.Text = ArmWriteUi.Title("назви", _askReal);
+        AskTitle.Text = _askFile ? "Створити файл назв для імпорту в ARM?" : ArmWriteUi.Title("назви", _askReal);
         AskText.Text = ArmWriteUi.Sample(rows.Select(r => $"{r.Old} → {r.New}"));
-        AskNote.Text = (Chosen().Count() > MaxNames ? $"За один раз змінюється до {MaxNames} назв, решта лишиться у списку. " : "") + ArmWriteUi.Note(_askReal);
-        AskYes.Content = $"Так, змінити назви ({rows.Count})";
+        AskNote.Text = (Chosen().Count() > MaxNames ? $"За один раз змінюється до {MaxNames} назв, решта лишиться у списку. " : "") + (_askFile ? ArmWriteUi.FileNote : ArmWriteUi.Note(_askReal));
+        AskYes.Content = _askFile ? $"Так, створити файл ({rows.Count})" : $"Так, змінити назви ({rows.Count})";
         Ask.Visibility = Visibility.Visible;
     }
 
@@ -183,7 +184,16 @@ public partial class ReviewList : UserControl
     {
         var rows = Chosen().Take(MaxNames).ToList();
         _busy = true; UpdateCounts();
-        var (done, text, log) = await ArmWriteUi.RunAsync(false, _askReal, rows.Select(r => new ArmEdit(r.Code, r.Name, r.Old, r.New)).ToList(), Say);
+        var edits = rows.Select(r => new ArmEdit(r.Code, r.Name, r.Old, r.New)).ToList();
+        if (_askFile)
+        {
+            var (note, path) = await ArmWriteUi.SaveFileAsync(false, edits);
+            _busy = false; Refresh();
+            _lastFile = path;
+            Say(note);
+            return;
+        }
+        var (done, text, log) = await ArmWriteUi.RunAsync(false, _askReal, edits, Say);
         foreach (var r in _rows.Where(r => done.Contains(r.Code)).ToList()) _rows.Remove(r);
         _busy = false; Refresh();
         _lastFile = log;
