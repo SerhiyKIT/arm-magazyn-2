@@ -93,6 +93,19 @@ public static class ArmImportFile
     {
         if (Environment.Is64BitProcess) throw new InvalidOperationException("Запис файлів ARM працює лише в 32-бітній програмі.");
         if (File.Exists(path)) throw new IOException("Такий файл уже є.");
+        // Jet не створює файл, якщо в шляху є літери, яких немає в системному кодуванні (кирилиця в англійській Windows).
+        // Тому пишемо й перевіряємо тимчасовий файл з латинською назвою, а в «Експорт» потрапляє вже готовий.
+        var tmp = Path.Combine(Path.GetTempPath(), "MiyMagazyn-import-" + Guid.NewGuid().ToString("N") + ".xls");
+        try
+        {
+            Write(tmp, rows);
+            File.Move(tmp, path);
+        }
+        finally { try { File.Delete(tmp); } catch { } }
+    }
+
+    static void Write(string path, IReadOnlyCollection<Row> rows)
+    {
         using (var c = new OleDbConnection($"Provider=Microsoft.Jet.OLEDB.4.0;Data Source={path};Extended Properties=\"Excel 8.0;HDR=YES\""))
         {
             c.Open();
@@ -121,8 +134,6 @@ public static class ArmImportFile
             && TryNum(x.First[2], out var cost) && Math.Abs(cost - x.Second.Cost) < 0.0001m
             && TryNum(x.First[4], out var price) && Math.Abs(price - x.Second.Price) < 0.0001m
             && TryNum(x.First[5], out var unit) && unit == x.Second.Unit);
-        if (same) return;
-        File.Delete(path);
-        throw new IOException("Файл записався неправильно, тому його видалено. Нічого не імпортуйте.");
+        if (!same) throw new IOException("Файл записався неправильно, тому його видалено. Нічого не імпортуйте.");
     }
 }

@@ -136,7 +136,9 @@ try {
     Shot '8-fail-nazv'
     $imp = @(Get-ChildItem "$data\Експорт" -Filter 'Імпорт в ARM*.xls')
     if ($imp.Count -ne 1) { throw 'Файл для імпорту не створено.' }
-    $c = New-Object System.Data.OleDb.OleDbConnection "Provider=Microsoft.Jet.OLEDB.4.0;Data Source=$($imp[0].FullName);Extended Properties=`"Excel 8.0;HDR=YES;IMEX=1`""
+    $copy = Join-Path $tmp 'import.xls'   # Jet в англійській Windows не відкриває шлях з кирилицею
+    Copy-Item -LiteralPath $imp[0].FullName $copy
+    $c = New-Object System.Data.OleDb.OleDbConnection "Provider=Microsoft.Jet.OLEDB.4.0;Data Source=$copy;Extended Properties=`"Excel 8.0;HDR=YES;IMEX=1`""
     $c.Open()
     try {
         $k = $c.CreateCommand(); $k.CommandText = 'SELECT * FROM [Main]'
