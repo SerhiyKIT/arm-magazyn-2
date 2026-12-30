@@ -20,6 +20,7 @@
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button x:Name="AllBtn" Style="{StaticResource Btn}" Margin="0,0,10,0" Click="AllBtn_Click" />
                     <Button x:Name="SelBtn" Style="{StaticResource BtnPrimary}" Click="SelBtn_Click" />
+                    <Button x:Name="ArmBtn" Style="{StaticResource BtnPrimary}" Margin="10,0,0,0" Visibility="Collapsed" Click="Arm_Click" />
                 </StackPanel>
                 <TextBlock x:Name="SelInfo" FontSize="15" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
             </DockPanel>
@@ -55,11 +56,10 @@
                 <StackPanel>
                     <TextBlock x:Name="AskTitle" FontSize="22" FontWeight="Bold" TextWrapping="Wrap" />
                     <TextBlock x:Name="AskText" FontSize="16" LineHeight="24" TextWrapping="Wrap" Margin="0,14,0,0" />
-                    <TextBlock Style="{StaticResource Note}" LineHeight="21" Margin="0,14,0,0"
-                               Text="Поки що програма лише читає ARM і нічого в ньому не змінює. Список збережеться у файл, який відкривається в Excel. Запис прямо в ARM з'явиться в наступній версії." />
+                    <TextBlock x:Name="AskNote" Style="{StaticResource Note}" LineHeight="21" Margin="0,14,0,0" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
                         <Button Style="{StaticResource Btn}" Content="Ні, повернутись" Margin="0,0,10,0" Click="AskNo_Click" IsCancel="True" />
-                        <Button Style="{StaticResource BtnPrimary}" Content="Так, зберегти" Click="AskYes_Click" />
+                        <Button Style="{StaticResource BtnPrimary}" x:Name="AskYes" Content="Так, зберегти" Click="AskYes_Click" />
                     </StackPanel>
                 </StackPanel>
             </Border>
