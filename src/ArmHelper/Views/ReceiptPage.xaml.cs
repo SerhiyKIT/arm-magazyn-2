@@ -109,7 +109,10 @@ public partial class ReceiptPage : UserControl
         Title.Text = $"{_invoice.Supplier ?? "Постачальника не вказано"} · № {_invoice.Number ?? "—"} · {(_invoice.Date is { } d ? d.ToString("dd.MM.yyyy") : "без дати")}";
         ShowSums();
         Refresh();
+        if (FindRepeat() is { } repeat) ShowToast(PostingView.Repeated(repeat) + " Перевірте, щоб не внести її двічі.", null);
     }
+
+    MadeInvoice? FindRepeat() => InvoiceHistory.FindRepeat(_invoice!, App.State.Store.LoadMadeInvoices());
 
     void ShowSums()
     {
@@ -216,7 +219,7 @@ public partial class ReceiptPage : UserControl
             return;
         }
         PostingWindow.Open(_invoice!, _rows.Sum(r => Math.Round((r.Line.Quantity ?? 0) * (r.Line.Cost ?? 0), 2, MidpointRounding.AwayFromZero)),
-            _rows.Sum(r => (r.Line.Quantity ?? 0) * r.Match.Product!.Price));
+            _rows.Sum(r => (r.Line.Quantity ?? 0) * r.Match.Product!.Price), FindRepeat());
     }
 
     async void CreateUpm(Posting posting)
@@ -228,12 +231,16 @@ public partial class ReceiptPage : UserControl
             var data = UpmFile.Write(UpmFile.Lines(_rows.Select(r => (r.Line, r.Match.Product!)), cards));
             var file = Path.Combine(AppPaths.ExportDir, $"Накладна {FileId()} {DateTime.Now:yyyy-MM-dd HH-mm}.UPM");
             File.WriteAllBytes(file, data);
+            App.State.Store.SaveMadeInvoice(new(_invoice!.Supplier, _invoice.Number, _invoice.Date, _invoice.Total, Path.GetFileName(file), DateTime.Now));
             var warn = "";
             if (InvoiceChecks.TotalDifference(_invoice!) is { } diff && diff != 0) warn += $"Увага: сума рядків не збігається з підсумком накладної на {diff:N2} грн.";
             // Категорію й позначку «без знижки» беремо з копії бази каси; у нового товару їх там ще немає, і у файлі стоять нулі.
             var noCard = _rows.Select(r => r.Match.Product!).Where(p => !cards.ContainsKey(p.Code)).Select(p => p.Name).Distinct().ToList();
             if (noCard.Count > 0) warn += $"{(warn.Length > 0 ? " " : "")}Немає в копії каси: {string.Join(", ", noCard)}. Після імпорту перевірте в ARM категорію цих товарів.";
-            PostingWindow.ShowDone(posting, file, warn);
+            // Якщо закупку в картці не оновлювати, ARM лишить і стару націнку.
+            var drops = posting.Cost == CostUpdate.Keep ? new List<MarkupDrop>()
+                : MarkupCheck.Find(_rows.Select(r => (r.Match.Product!, r.Line.Cost ?? 0)), App.State.Settings.MinMarkupPercent);
+            PostingWindow.ShowDone(posting, file, warn, drops);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException) { PostingWindow.Close(); ShowToast("Файл не збережено. " + ex.Message, null); }
         finally { UpmBtn.IsEnabled = true; }

@@ -24,6 +24,9 @@ public sealed class AppStore
               by_weight INTEGER NOT NULL, seen_at TEXT NOT NULL, PRIMARY KEY(chain, url));
             CREATE TABLE IF NOT EXISTS invoice_pair(key TEXT PRIMARY KEY, arm_code TEXT NOT NULL,
               supplier TEXT, name TEXT, saved_at TEXT);
+            CREATE TABLE IF NOT EXISTS invoice_made(
+              id INTEGER PRIMARY KEY AUTOINCREMENT, supplier TEXT, number TEXT, date TEXT, total TEXT,
+              file TEXT NOT NULL, made_at TEXT NOT NULL);
             """);
         // База, створена до появи списку пар, мала лише ключ і код.
         foreach (var column in new[] { "supplier", "name", "saved_at" })
@@ -213,6 +216,37 @@ public sealed class AppStore
         }
         tx.Commit();
     }
+
+    /// <summary>Запам'ятовує, що для накладної створено файл .UPM (див. <see cref="InvoiceHistory"/>).</summary>
+    public void SaveMadeInvoice(MadeInvoice m)
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "INSERT INTO invoice_made(supplier, number, date, total, file, made_at) VALUES($s,$n,$d,$t,$f,$at)";
+        cmd.Parameters.AddWithValue("$s", (object?)m.Supplier ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$n", (object?)m.Number ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$d", (object?)m.Date?.ToString("yyyy-MM-dd", Inv) ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$t", (object?)m.Total?.ToString(Inv) ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$f", m.File);
+        cmd.Parameters.AddWithValue("$at", m.MadeAt.ToString("o"));
+        cmd.ExecuteNonQuery();
+    }
+
+    public List<MadeInvoice> LoadMadeInvoices()
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT supplier, number, date, total, file, made_at FROM invoice_made";
+        using var r = cmd.ExecuteReader();
+        string? Text(int i) => r.IsDBNull(i) ? null : r.GetString(i);
+        var list = new List<MadeInvoice>();
+        while (r.Read())
+            list.Add(new(Text(0), Text(1), Text(2) is { } d ? DateOnly.ParseExact(d, "yyyy-MM-dd", Inv) : null,
+                Text(3) is { } t ? decimal.Parse(t, Inv) : null, r.GetString(4), DateTime.Parse(r.GetString(5))));
+        return list;
+    }
+
+    static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
 
     public void LogCheck(int products, int found)
     {

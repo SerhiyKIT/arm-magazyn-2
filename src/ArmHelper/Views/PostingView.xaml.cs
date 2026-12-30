@@ -35,7 +35,8 @@ public partial class PostingView : UserControl
     }
 
     /// <param name="sum">Сума закупки за рядками файлу, саме її покаже ARM.</param>
-    public void Open(Invoice invoice, decimal sum, decimal saleSum)
+    /// <param name="repeat">Схожа накладна, для якої файл уже створювали.</param>
+    public void Open(Invoice invoice, decimal sum, decimal saleSum, MadeInvoice? repeat)
     {
         (_invoice, _sum, _file, _payment) = (invoice, sum, null, null);
         About.Text = $"{invoice.Supplier ?? "Постачальника не вказано"} · № {invoice.Number ?? "—"}. Закупка {sum:N2} грн, за цінами продажу {saleSum:N2} грн.";
@@ -43,15 +44,24 @@ public partial class PostingView : UserControl
         foreach (var rb in Payments.Children.OfType<RadioButton>()) rb.IsChecked = false;
         foreach (var rb in Costs.Children.OfType<RadioButton>()) rb.IsChecked = (CostUpdate)rb.Tag == CostUpdate.FromInvoice;
         PaidOn.SelectedDate = DateTime.Today;
+        Repeat.Visibility = repeat is null ? Visibility.Collapsed : Visibility.Visible;
+        RepeatOk.IsChecked = false;
+        if (repeat is not null) RepeatText.Text = Repeated(repeat) + " Якщо її вже імпортували, другий прихід подвоїть залишки.";
         ShowStage(done: false);
         Update();
         Visibility = Visibility.Visible;
     }
 
+    public static string Repeated(MadeInvoice m) =>
+        $"Для накладної № {m.Number ?? "—"} ({m.Supplier ?? "постачальника не вказано"}) файл уже створювали {m.MadeAt:dd.MM.yyyy HH:mm}.";
+
+    void RepeatOk_Changed(object sender, RoutedEventArgs e) => Update();
+
     void Update()
     {
         PaymentHint.Text = _payment is { } m ? Posting.Explain(m, _sum) : "Виберіть, як оплачено накладну.";
-        CreateBtn.IsEnabled = _payment is not null && PaidOn.SelectedDate is not null;
+        CreateBtn.IsEnabled = _payment is not null && PaidOn.SelectedDate is not null
+                              && (Repeat.Visibility != Visibility.Visible || RepeatOk.IsChecked == true);
     }
 
     void ShowStage(bool done)
@@ -61,7 +71,7 @@ public partial class PostingView : UserControl
         CloseBtn.Content = done ? "Закрити" : "Скасувати";
     }
 
-    public void ShowDone(Posting posting, string file, string warn)
+    public void ShowDone(Posting posting, string file, string warn, IReadOnlyList<MarkupDrop> drops)
     {
         _file = file;
         DoneTitle.Text = $"Готово: «{Path.GetFileName(file)}». Тепер у складі ARM:";
@@ -71,6 +81,14 @@ public partial class PostingView : UserControl
             Steps.Children.Add(new TextBlock { Text = $"{++n}. {step}", FontSize = 16, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 4) });
         Warn.Text = warn;
         Warn.Visibility = warn.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        MarkupList.Children.Clear();
+        foreach (var d in drops)
+            MarkupList.Children.Add(new TextBlock
+            {
+                Text = $"{d.Product.Name}: націнка {(d.OldMarkup is { } o ? $"{o:0.#} % → " : "")}{d.NewMarkup:0.#} %. Ціна зараз {d.Product.Price:0.00}, можна {d.SuggestedPrice:0.00} грн.",
+                FontSize = 15, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 4),
+            });
+        Markups.Visibility = drops.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         ShowStage(done: true);
     }
 

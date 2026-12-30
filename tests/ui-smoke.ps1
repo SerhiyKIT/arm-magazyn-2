@@ -107,7 +107,18 @@ try {
     $upm = Get-ChildItem "$data\Експорт" -Filter '*.UPM'
     if (@($upm).Count -ne 1) { throw 'Файл .UPM не створено.' }
     Write-Host "Готово: $($upm.Name), $($upm.Length) байтів"
+    [void](WaitText 'хек ваговий: націнка')   # закупка зросла зі 170 до 180,77
     Click 'Закрити'
+
+    # Та сама накладна вдруге: без позначки людини файл не створюється.
+    Click 'Файл для ARM'
+    [void](WaitText 'другий прихід подвоїть залишки')
+    (WaitFor { Find 'Інші способи оплати' } 'спосіб оплати').GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    if ((Find 'Створити файл').Current.IsEnabled) { throw 'Повторну накладну дозволено без перевірки.' }
+    (WaitFor { Find 'Я перевірив: у складі ARM цієї накладної немає' } 'позначка').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    if (-not (Find 'Створити файл').Current.IsEnabled) { throw 'Позначка не дозволила створити файл.' }
+    Shot '6-povtor'
+    Click 'Скасувати'
 
     # Нова назва: один товар, файл для «Імпорту номенклатури», решта полів без змін.
     $names = New-Object System.Windows.Automation.AndCondition (
@@ -119,10 +130,10 @@ try {
     (WaitFor { Find 'Вибрати' } 'галочка товару').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
     Click 'Файл для імпорту в ARM (1)'
     [void](WaitText 'Створити файл назв для імпорту в ARM?')
-    Shot '6-pytannia'
+    Shot '7-pytannia'
     Click 'Так, створити файл (1)'
     [void](WaitText 'Файл готовий, товарів: 1')
-    Shot '7-fail-nazv'
+    Shot '8-fail-nazv'
     $imp = @(Get-ChildItem "$data\Експорт" -Filter 'Імпорт в ARM*.xls')
     if ($imp.Count -ne 1) { throw 'Файл для імпорту не створено.' }
     $c = New-Object System.Data.OleDb.OleDbConnection "Provider=Microsoft.Jet.OLEDB.4.0;Data Source=$($imp[0].FullName);Extended Properties=`"Excel 8.0;HDR=YES;IMEX=1`""
