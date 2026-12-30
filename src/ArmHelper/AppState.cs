@@ -94,6 +94,28 @@ public sealed class AppState
             .ToList();
     }
 
+    /// <summary>Чому зараз не можна зробити файл для імпорту в ARM; null — можна.</summary>
+    public string? ArmFileBlocked(bool prices) =>
+        ArmImportFile.Blocked(ExportedAt, DateTime.Now, prices, Settings.ArmImportExport, Settings.ArmImportPrices);
+
+    /// <summary>Файл для «Імпорту номенклатури (XLS)». Сама програма в ARM нічого не змінює.</summary>
+    public async Task<(string? file, int count, List<ArmSkip> skipped)> SaveArmFileAsync(bool prices, IReadOnlyCollection<ArmEdit> edits)
+    {
+        if (ArmFileBlocked(prices) is { } why) throw new InvalidOperationException(why);
+        var (path, at) = (Settings.ArmExportPath!, ExportedAt!.Value);
+        if (!File.Exists(path) || File.GetLastWriteTime(path) != at) throw new InvalidOperationException("Файл експорту змінився. Перезапустіть програму, щоб прочитати його заново.");
+        var file = Path.Combine(AppPaths.ExportDir, $"Імпорт в ARM, {(prices ? "ціни" : "назви")} {DateTime.Now:yyyy-MM-dd HH-mm-ss}.xls");
+        var (count, skipped) = await Task.Run(() =>
+        {
+            var (rows, skip) = ArmImportFile.Build(ArmExport.LoadTable(path), edits, prices);
+            if (rows.Count > 0) ArmImportFile.Save(file, rows);
+            return (rows.Count, skip);
+        });
+        if (count == 0) return (null, 0, skipped);
+        Settings.ArmImportExport = at; Settings.ArmImportPrices = prices; Settings.Save();
+        return (file, count, skipped);
+    }
+
     /// <summary>Скільки наших товарів знайдено за назвою в каталозі мережі під час останнього зіставлення.</summary>
     public Dictionary<string, int> Matched { get; } = new();
 

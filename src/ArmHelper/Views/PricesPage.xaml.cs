@@ -20,7 +20,7 @@ public partial class PricesPage : UserControl
     readonly ObservableCollection<PriceRow> _rows = new();
     readonly ListCollectionView _view;
     CancellationTokenSource? _cts;
-    bool _askAll, _askArm, _askReal, _askFile, _busy;
+    bool _askAll, _askArm, _busy;
     string? _lastFile;
 
     public PricesPage()
@@ -41,7 +41,7 @@ public partial class PricesPage : UserControl
         _rows.Clear();
         foreach (var s in App.State.Suggestions)
         {
-            var r = new PriceRow(s) { Selected = App.State.ArmTest }; // у справжню базу йде лише те, що людина позначила сама
+            var r = new PriceRow(s) { Selected = false }; // у файл для ARM іде лише те, що людина позначила сама
             r.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(PriceRow.Selected)) UpdateCounts(); };
             _rows.Add(r);
         }
@@ -73,7 +73,7 @@ public partial class PricesPage : UserControl
         SelBtn.Content = $"Зберегти вибране ({sel})";
         AllBtn.IsEnabled = _rows.Count > 0 && _cts is null;
         SelBtn.IsEnabled = sel > 0 && _cts is null;
-        ArmWriteUi.Button(ArmBtn, sel, _cts is not null || _busy);
+        ArmFileUi.Button(ArmBtn, sel, _cts is not null || _busy);
         var shown = Shown.ToList();
         AllBox.IsChecked = shown.Count > 0 && shown.All(r => r.Selected);
 
@@ -179,45 +179,37 @@ public partial class PricesPage : UserControl
 
     void AskNo_Click(object sender, RoutedEventArgs e) => Ask.Visibility = Visibility.Collapsed;
 
-    // ---------- Запис в ARM ----------
+    // ---------- Файл для імпорту в ARM ----------
 
     void Arm_Click(object sender, RoutedEventArgs e)
     {
-        _askAll = false; _askArm = true; _askReal = App.State.ArmReal; _askFile = !App.State.ArmSignedIn;
-        if (_askFile && App.State.ArmFileBlocked(true) is { } why) { ShowToast(why, null); return; }
+        _askAll = false; _askArm = true;
+        if (App.State.ArmFileBlocked(true) is { } why) { ShowToast(why, null); return; }
         var rows = Chosen().ToList();
         var good = rows.Where(r => r.NewPriceValue is not null).ToList();
         if (good.Count == 0) { ShowToast("Немає рядків з правильною новою ціною.", null); return; }
-        AskTitle.Text = _askFile ? "Створити файл цін для імпорту в ARM?" : ArmWriteUi.Title("ціни", _askReal);
-        AskText.Text = ArmWriteUi.Sample(good.Select(r => $"{r.Name}: {r.Our} → {PriceRow.Money(r.NewPriceValue!.Value)}"))
+        AskTitle.Text = "Створити файл цін для імпорту в ARM?";
+        AskText.Text = ArmFileUi.Sample(good.Select(r => $"{r.Name}: {r.Our} → {PriceRow.Money(r.NewPriceValue!.Value)}"))
                        + (rows.Count > good.Count ? $"\nУ {rows.Count - good.Count} рядках ціна введена з помилкою — їх буде пропущено." : "");
-        AskNote.Text = _askFile ? ArmWriteUi.FileNote : ArmWriteUi.Note(_askReal);
-        AskYes.Content = _askFile ? $"Так, створити файл ({good.Count})" : $"Так, змінити ціни ({good.Count})";
+        AskNote.Text = ArmFileUi.Note;
+        AskYes.Content = $"Так, створити файл ({good.Count})";
         Ask.Visibility = Visibility.Visible;
     }
 
-    async Task WriteArm()
+    async Task SaveArmFile()
     {
         var rows = Chosen().Where(r => r.NewPriceValue is not null).ToList();
         _busy = true; UpdateCounts();
-        var edits = rows.Select(r => new ArmEdit(r.Code, r.Name, ArmWriter.PriceText(r.S.Product.Price), ArmWriter.PriceText(r.NewPriceValue!.Value))).ToList();
-        if (_askFile)
-        {
-            var (note, file) = await ArmWriteUi.SaveFileAsync(true, edits);
-            _busy = false; UpdateCounts();
-            ShowToast(note, file);
-            return;
-        }
-        var (done, text, log) = await ArmWriteUi.RunAsync(true, _askReal, edits, t => ShowToast(t, null));
-        foreach (var r in _rows.Where(r => done.Contains(r.Code)).ToList()) _rows.Remove(r);
+        var edits = rows.Select(r => new ArmEdit(r.Code, r.Name, ArmEdit.PriceText(r.S.Product.Price), ArmEdit.PriceText(r.NewPriceValue!.Value))).ToList();
+        var (note, file) = await ArmFileUi.SaveAsync(true, edits);
         _busy = false; UpdateCounts();
-        ShowToast(text, log);
+        ShowToast(note, file);
     }
 
     async void AskYes_Click(object sender, RoutedEventArgs e)
     {
         Ask.Visibility = Visibility.Collapsed;
-        if (_askArm) { await WriteArm(); return; }
+        if (_askArm) { await SaveArmFile(); return; }
         var rows = Chosen().Where(r => r.NewPriceValue is not null).ToList();
         var file = Path.Combine(AppPaths.ExportDir, $"Нові ціни {DateTime.Now:yyyy-MM-dd HH-mm}.csv");
         File.WriteAllText(file, ToCsv(rows), new UTF8Encoding(true));

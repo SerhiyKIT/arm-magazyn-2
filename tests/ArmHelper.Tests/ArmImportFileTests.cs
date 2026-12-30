@@ -39,6 +39,7 @@ public class ArmImportFileTests
     [InlineData("0007", "149.00", "130.00")]  // в експорті вже інша ціна
     [InlineData("0007", "150.00", "0.00")]
     [InlineData("7", "150.00", "130.00")]      // нулі на початку коду важливі
+    [InlineData("0007", "150.00", "150.00")]   // нічого не змінилося
     [InlineData("55", "1.00", "2.00")]         // код повторюється
     public void DoubtfulRowsAreSkipped(string code, string old, string @new)
     {

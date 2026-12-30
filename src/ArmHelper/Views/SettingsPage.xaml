@@ -72,7 +72,7 @@
                         <TextBox x:Name="DbPath" Style="{StaticResource Inp}" MinHeight="44" FontFamily="Consolas" TextChanged="Any_Changed" />
                     </DockPanel>
                     <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Margin="0,8,0,0"
-                               Text="Програма ніколи не змінює цей файл: вона робить його копію і читає лише копію. Запис змін в ARM з'явиться пізніше, разом з резервною копією перед кожним записом." />
+                               Text="Програма ніколи не змінює цей файл: вона робить його копію і читає лише копію. Зміни в ARM вносите ви самі: імпортуєте підготовлений файл у «Складі»." />
                     <TextBlock Text="Файл експорту з ARM (необов'язково)" Style="{StaticResource Note}" Margin="0,14,0,6" />
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Прибрати" Margin="10,0,0,0" Click="ClearExport_Click" />

@@ -36,7 +36,7 @@ public static class ArmImportFile
     }
 
     /// <summary>Рядки для файлу. <paramref name="export"/> — аркуш експорту ARM, перший рядок — назви стовпців.</summary>
-    public static (List<Row> rows, List<ArmEditResult> skipped) Build(DataTable export, IEnumerable<ArmEdit> edits, bool prices)
+    public static (List<Row> rows, List<ArmSkip> skipped) Build(DataTable export, IEnumerable<ArmEdit> edits, bool prices)
     {
         if (export.Rows.Count == 0) throw new InvalidOperationException("Файл експорту порожній.");
         var head = export.Rows[0].ItemArray.Select(v => Convert.ToString(v)?.Trim() ?? "").ToList();
@@ -51,10 +51,10 @@ public static class ArmImportFile
         var byCode = export.Rows.Cast<DataRow>().Skip(1).ToLookup(r => Text(r[col[0]]));
 
         var rows = new List<Row>();
-        var skipped = new List<ArmEditResult>();
+        var skipped = new List<ArmSkip>();
         foreach (var e in edits.DistinctBy(e => e.Code))
         {
-            void Skip(string why) => skipped.Add(new(e, ArmEditState.Skipped, why));
+            void Skip(string why) => skipped.Add(new(e, why));
             var found = byCode[e.Code].ToList();
             if (found.Count != 1) { Skip(found.Count == 0 ? "Такого коду в експорті немає." : "Код в експорті повторюється."); continue; }
             var r = found[0];
@@ -63,15 +63,17 @@ public static class ArmImportFile
             { Skip("Не вдалося прочитати числа в експорті."); continue; }
             if (prices)
             {
-                if (Math.Round(price, 2) != Math.Round(decimal.Parse(e.Old, CultureInfo.InvariantCulture), 2)) { Skip($"В експорті інша ціна: {ArmWriter.PriceText(price)}."); continue; }
+                if (Math.Round(price, 2) != Math.Round(decimal.Parse(e.Old, CultureInfo.InvariantCulture), 2)) { Skip($"В експорті інша ціна: {ArmEdit.PriceText(price)}."); continue; }
                 price = decimal.Parse(e.New, CultureInfo.InvariantCulture);
                 if (price <= 0) { Skip("Нова ціна має бути більшою за нуль."); continue; }
+                if (price == decimal.Parse(e.Old, CultureInfo.InvariantCulture)) { Skip("Ціна така сама, як зараз."); continue; }
                 if (cost > 0) markup = Math.Round((price / cost - 1) * 100, 4);
             }
             else
             {
                 if (name != e.Old.Trim()) { Skip($"В експорті інша назва: «{name}»."); continue; }
                 name = e.New.Trim();
+                if (name == e.Old.Trim()) { Skip("Назва така сама, як зараз."); continue; }
             }
             if (name.Length is 0 or > MaxName) { Skip(name.Length == 0 ? "Назва порожня." : $"Назва довша за {MaxName} символів."); continue; }
             rows.Add(new(e.Code, name, cost, markup, price, (int)unit));
