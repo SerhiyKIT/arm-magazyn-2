@@ -16,6 +16,11 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,16,0,0">
                 <Grid>
                     <StackPanel x:Name="Form">
+                        <StackPanel x:Name="Repeat" Margin="0,0,0,16" Visibility="Collapsed">
+                            <TextBlock x:Name="RepeatText" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource WarnText}" TextWrapping="Wrap" />
+                            <CheckBox x:Name="RepeatOk" FontSize="16" Margin="0,10,0,0" VerticalContentAlignment="Center"
+                                      Content="Я перевірив: у складі ARM цієї накладної немає" Checked="RepeatOk_Changed" Unchecked="RepeatOk_Changed" />
+                        </StackPanel>
                         <TextBlock FontSize="16" FontWeight="SemiBold" Text="Спосіб оплати" />
                         <StackPanel x:Name="Payments" Margin="0,6,0,0" />
                         <TextBlock x:Name="PaymentHint" FontSize="15" Foreground="{StaticResource WarnText}" Margin="0,6,0,0" TextWrapping="Wrap" />
@@ -32,6 +37,12 @@
                         <TextBlock x:Name="DoneTitle" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <StackPanel x:Name="Steps" Margin="0,8,0,0" />
                         <TextBlock x:Name="Warn" FontSize="15" Foreground="{StaticResource WarnText}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        <StackPanel x:Name="Markups" Margin="0,16,0,0" Visibility="Collapsed">
+                            <TextBlock FontSize="16" FontWeight="SemiBold" Text="Після приходу націнка впаде" />
+                            <TextBlock Style="{StaticResource Note}" Margin="0,4,0,4" TextWrapping="Wrap"
+                                       Text="Ціна продажу сама не зміниться. Подумайте, чи не підняти її в ARM після проведення." />
+                            <StackPanel x:Name="MarkupList" />
+                        </StackPanel>
                     </StackPanel>
                 </Grid>
             </ScrollViewer>

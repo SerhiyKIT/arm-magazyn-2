@@ -17,14 +17,16 @@ public sealed record Col(string Header, string Path, ColKind Kind, DataGridLengt
 
 /// <summary>
 /// Спільний екран списку виправлень: «таблетки»-фільтри, пошук, галочки, правка пропозиції,
-/// підтвердження перед дією, збереження у файл для Excel. Лише читання ARM.
+/// підтвердження перед дією, збереження у файл для Excel. Для назв є ще файл для імпорту в ARM.
 /// </summary>
 public partial class ReviewList : UserControl
 {
     readonly ObservableCollection<FixRow> _rows = new();
     readonly ListCollectionView _view;
     string _kind = "all";
-    bool _askAll;
+    bool _askAll, _askArm, _busy;
+    /// <summary>Чи показувати кнопку «Файл для імпорту в ARM» (зараз лише для назв товарів).</summary>
+    public bool ArmNames { get; init; }
     string? _lastFile;
     string _what = "";
     string _filePrefix = "Список";
@@ -96,6 +98,7 @@ public partial class ReviewList : UserControl
         _rows.Clear();
         foreach (var r in rows)
         {
+            if (ArmNames) r.Selected = false; // у файл для ARM іде лише те, що людина позначила сама
             r.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(FixRow.Selected)) UpdateCounts(); };
             _rows.Add(r);
         }
@@ -127,6 +130,12 @@ public partial class ReviewList : UserControl
         SelBtn.Content = $"Зберегти вибране ({sel})";
         AllBtn.IsEnabled = _rows.Count > 0;
         SelBtn.IsEnabled = sel > 0;
+        if (ArmNames)
+        {
+            ArmBtn.Visibility = Visibility.Visible;
+            SelBtn.Style = (Style)FindResource("Btn");
+            ArmFileUi.Button(ArmBtn, sel, _busy);
+        }
         var shown = _view.Cast<FixRow>().ToList();
         AllBox.IsChecked = shown.Count > 0 && shown.All(r => r.Selected);
         Empty.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -148,17 +157,44 @@ public partial class ReviewList : UserControl
 
     void AskFor(bool all)
     {
-        _askAll = all;
+        _askAll = all; _askArm = false;
         AskTitle.Text = "Зберегти список у файл?";
         AskText.Text = $"Що зберігаємо: {_what}. Кількість: {Chosen().Count()}.\nУсе буде збережено саме так, як показано в таблиці.";
+        AskNote.Text = "Список збережеться у файл, який відкривається в Excel. В ARM нічого не зміниться."; AskYes.Content = "Так, зберегти";
         Ask.Visibility = Visibility.Visible;
     }
 
     void AskNo_Click(object sender, RoutedEventArgs e) => Ask.Visibility = Visibility.Collapsed;
 
-    void AskYes_Click(object sender, RoutedEventArgs e)
+    void Arm_Click(object sender, RoutedEventArgs e)
+    {
+        _askAll = false; _askArm = true;
+        if (App.State.ArmFileBlocked(false) is { } why) { _lastFile = null; Say(why); return; }
+        var rows = Chosen().ToList();
+        AskTitle.Text = "Створити файл назв для імпорту в ARM?";
+        AskText.Text = ArmFileUi.Sample(rows.Select(r => $"{r.Old} → {r.New}"));
+        AskNote.Text = ArmFileUi.Note;
+        AskYes.Content = $"Так, створити файл ({rows.Count})";
+        Ask.Visibility = Visibility.Visible;
+    }
+
+    async Task SaveArmFile()
+    {
+        var rows = Chosen().ToList();
+        _busy = true; UpdateCounts();
+        var edits = rows.Select(r => new ArmEdit(r.Code, r.Name, r.Old, r.New)).ToList();
+        var (note, file) = await ArmFileUi.SaveAsync(false, edits);
+        _busy = false; Refresh();
+        _lastFile = file;
+        Say(note);
+    }
+
+    void Say(string text) { ToastText.Text = text; Toast.Visibility = Visibility.Visible; }
+
+    async void AskYes_Click(object sender, RoutedEventArgs e)
     {
         Ask.Visibility = Visibility.Collapsed;
+        if (_askArm) { await SaveArmFile(); return; }
         var rows = Chosen().ToList();
         var file = Path.Combine(AppPaths.ExportDir, $"{_filePrefix} {DateTime.Now:yyyy-MM-dd HH-mm}.csv");
         var sb = new StringBuilder();

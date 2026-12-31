@@ -1,4 +1,4 @@
-﻿# Перевірка «Приходу товару» у запущеній програмі: вигадані база й експорт ARM, накладна, пари, файл .UPM.
+﻿# Перевірка «Приходу товару» у запущеній програмі: вигадані база й експорт ARM, накладна, пари, файл .UPM. Потім «Назви товарів»: файл XLS для імпорту в ARM.
 # Запускати 32-бітним Windows PowerShell. Лише для GitHub Actions: перезаписує налаштування програми.
 param([string]$App, [string]$Out)
 $ErrorActionPreference = 'Stop'
@@ -28,14 +28,16 @@ Sql $jet @(
     'CREATE TABLE [Codes_to_codes] (Code TEXT(50), Parent TEXT(50), Uktzed INT)',
     'CREATE TABLE [Main_etax] (Code TEXT(50), Isetax INT)',
     "INSERT INTO [Cat1] VALUES (73, 'Риба')",
-    "INSERT INTO [Main] VALUES ('0012345', 'хек ваговий', 170, 225, 3, 1, 73, 0, 0)")
+    "INSERT INTO [Main] VALUES ('0012345', 'хек ваговий', 170, 225, 3, 1, 73, 0, 0)",
+    "INSERT INTO [Main] VALUES ('0055555', 'ЧАЙ ЧОРНИЙ ПРИКЛАД', 40, 60, 2, 0, 73, 0, 0)")
 
-# Свіжий експорт номенклатури: є обидва товари.
+# Свіжий експорт номенклатури: є всі товари.
 $xls = Join-Path $tmp 'export.xls'
 Sql "Provider=Microsoft.Jet.OLEDB.4.0;Data Source=$xls;Extended Properties=`"Excel 8.0;HDR=YES`"" @(
-    'CREATE TABLE [Main] ([Код_1] TEXT, [Найменування_2] TEXT, [С_врт_3] DOUBLE, [Ціна_5] DOUBLE, [Ш_В_С_6] DOUBLE, [Кільк_7] DOUBLE)',
-    "INSERT INTO [Main] VALUES ('0012345', 'хек ваговий', 170, 225, 1, 3)",
-    "INSERT INTO [Main] VALUES ('0067890', 'креветки в панцирі', 460, 563, 1, 0)")
+    'CREATE TABLE [Main] ([Код_1] TEXT, [Найменування_2] TEXT, [С_врт_3] DOUBLE, [Націнка_4] DOUBLE, [Ціна_5] DOUBLE, [Ш_В_С_6] DOUBLE, [Кільк_7] DOUBLE)',
+    "INSERT INTO [Main] VALUES ('0012345', 'хек ваговий', 170, 32.35, 225, 1, 3)",
+    "INSERT INTO [Main] VALUES ('0067890', 'креветки в панцирі', 460, 22.39, 563, 1, 0)",
+    "INSERT INTO [Main] VALUES ('0055555', 'ЧАЙ ЧОРНИЙ ПРИКЛАД', 40, 50, 60, 0, 2)")
 
 $data = Join-Path $env:LOCALAPPDATA 'MiyMagazyn'
 New-Item -ItemType Directory -Force $data | Out-Null
@@ -105,5 +107,45 @@ try {
     $upm = Get-ChildItem "$data\Експорт" -Filter '*.UPM'
     if (@($upm).Count -ne 1) { throw 'Файл .UPM не створено.' }
     Write-Host "Готово: $($upm.Name), $($upm.Length) байтів"
+    [void](WaitText 'хек ваговий: націнка')   # закупка зросла зі 170 до 180,77
+    Click 'Закрити'
+
+    # Та сама накладна вдруге: без позначки людини файл не створюється.
+    Click 'Файл для ARM'
+    [void](WaitText 'другий прихід подвоїть залишки')
+    (WaitFor { Find 'Інші способи оплати' } 'спосіб оплати').GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    if ((Find 'Створити файл').Current.IsEnabled) { throw 'Повторну накладну дозволено без перевірки.' }
+    (WaitFor { Find 'Я перевірив: у складі ARM цієї накладної немає' } 'позначка').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    if (-not (Find 'Створити файл').Current.IsEnabled) { throw 'Позначка не дозволила створити файл.' }
+    Shot '6-povtor'
+    Click 'Скасувати'
+
+    # Нова назва: один товар, файл для «Імпорту номенклатури», решта полів без змін.
+    $names = New-Object System.Windows.Automation.AndCondition (
+        (New-Object System.Windows.Automation.PropertyCondition $ui::NameProperty, 'Назви товарів'),
+        (New-Object System.Windows.Automation.PropertyCondition $ui::ControlTypeProperty, ([System.Windows.Automation.ControlType]::RadioButton)))
+    $nav = WaitFor { $script:win.FindFirst($tree, $names) } 'розділ «Назви товарів»'
+    $nav.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    [void](WaitText 'Вибрано: 0 з 1')
+    (WaitFor { Find 'Вибрати' } 'галочка товару').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Click 'Файл для імпорту в ARM (1)'
+    [void](WaitText 'Створити файл назв для імпорту в ARM?')
+    Shot '7-pytannia'
+    Click 'Так, створити файл (1)'
+    [void](WaitText 'Файл готовий, товарів: 1')
+    Shot '8-fail-nazv'
+    $imp = @(Get-ChildItem "$data\Експорт" -Filter 'Імпорт в ARM*.xls')
+    if ($imp.Count -ne 1) { throw 'Файл для імпорту не створено.' }
+    $copy = Join-Path $tmp 'import.xls'   # Jet в англійській Windows не відкриває шлях з кирилицею
+    Copy-Item -LiteralPath $imp[0].FullName $copy
+    $c = New-Object System.Data.OleDb.OleDbConnection "Provider=Microsoft.Jet.OLEDB.4.0;Data Source=$copy;Extended Properties=`"Excel 8.0;HDR=YES;IMEX=1`""
+    $c.Open()
+    try {
+        $k = $c.CreateCommand(); $k.CommandText = 'SELECT * FROM [Main]'
+        $t = New-Object System.Data.DataTable; $t.Load($k.ExecuteReader())
+    } finally { $c.Close() }
+    $row = (@($t.Rows | ForEach-Object { $_.ItemArray -join '|' }) -join "`n")
+    Write-Host "Файл імпорту: $row"
+    if ($row -cne '0055555|Чай чорний приклад|40|50|60|0') { throw 'У файлі імпорту не те, що очікувалося.' }
 }
 finally { if (-not $p.HasExited) { $p.Kill() } }
