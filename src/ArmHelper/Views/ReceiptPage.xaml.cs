@@ -70,9 +70,13 @@ public partial class ReceiptPage : UserControl
         if (_invoice is null) return;
         var pairs = App.State.Store.LoadPairs();
         foreach (var r in _rows)
+        {
+            if (r.MarkedNew.on && r.MarkedNew.export == App.State.ExportedAt) continue;
+            r.ClearNew(); // експорт новий: картку могли вже завести
             r.Match = r.ByUser && _matcher.ByCode(r.Match.Product?.Code) is { } p
                 ? r.Match with { Product = p }
-                : _matcher.Match(_invoice.Supplier, r.Line, pairs);
+                : _matcher.Match(_invoice.Supplier, r.MatchLine, pairs);
+        }
         Refresh();
     }
 
@@ -137,6 +141,10 @@ public partial class ReceiptPage : UserControl
         }
         var ok = _rows.Count(r => r.Kind == "ok");
         Progress.Text = ok == _rows.Count ? $"Усі товари підтверджено: {ok}." : $"Підтверджено {ok} з {_rows.Count}. Решту перевірте перед внесенням.";
+        var fresh = NewLines().ToList();
+        NewBtn.Content = $"Нові товари ({fresh.Count})";
+        NewBtn.Visibility = fresh.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (NewView.Visibility == Visibility.Visible) NewView.ShowItems(fresh);
     }
 
     void Confirm_Click(object sender, RoutedEventArgs e)
@@ -149,6 +157,7 @@ public partial class ReceiptPage : UserControl
         // Наступна накладна цього постачальника підставить товар сама.
         App.State.Store.SavePairs(InvoiceMatcher.PairKeys(_invoice!.Supplier, row.Line).Select(k => (k, product.Code)),
             _invoice.Supplier, row.Line.SupplierName);
+        row.ClearNew();
         row.ByUser = true;
         row.Match = new InvoiceMatch(product, MatchState.Confirmed, "Підтверджено вами");
         Refresh();
@@ -188,6 +197,20 @@ public partial class ReceiptPage : UserControl
         ClosePicker();
     }
 
+    /// <summary>Такого товару в ARM немає. Стару пару забуваємо, інакше вона знову підставить не той товар.</summary>
+    void PickNew_Click(object sender, RoutedEventArgs e)
+    {
+        if (_picking is not { } row) return;
+        var keys = InvoiceMatcher.PairKeys(_invoice!.Supplier, row.Line).ToHashSet();
+        foreach (var pair in App.State.Store.LoadPairList()) App.State.Store.DeletePair(pair with { Rows = pair.Rows.Where(r => keys.Contains(r.Key)).ToList() });
+        row.MarkNew(App.State.ExportedAt);
+        ClosePicker();
+        Refresh();
+    }
+
+    IEnumerable<InvoiceLine> NewLines() => _rows.Where(r => r.Kind == "new").Select(r => r.Line);
+    void New_Click(object sender, RoutedEventArgs e) => NewView.Open(NewLines());
+
     void ClosePicker() { _picking = null; Picker.Visibility = Visibility.Collapsed; }
 
     void Save_Click(object sender, RoutedEventArgs e)
@@ -211,7 +234,12 @@ public partial class ReceiptPage : UserControl
     void Upm_Click(object sender, RoutedEventArgs e)
     {
         var open = _rows.Count(r => r.Kind != "ok");
-        if (open > 0) { ShowToast($"Спершу підтвердьте товари: лишилося {open}.", null); return; }
+        if (open > 0)
+        {
+            var fresh = NewLines().Count();
+            ShowToast($"Спершу підтвердьте товари: лишилося {open}." + (fresh > 0 ? $" Немає в ARM: {fresh}. Натисніть «Нові товари», там написано, що зробити." : ""), null);
+            return;
+        }
         if (_rows.FirstOrDefault(r => r.Problem.Length > 0) is { } bad) { ShowToast($"Виправте рядок «{bad.SupplierName}»: {bad.Problem}.", null); return; }
         if (App.State.ExportedAt is not { } at || DateTime.Now - at > PricesFresh)
         {

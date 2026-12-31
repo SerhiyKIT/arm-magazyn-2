@@ -25,6 +25,21 @@ public sealed class ReceiptRow : INotifyPropertyChanged
     /// <summary>Чи вибрав або підтвердив товар користувач на цьому екрані: такий вибір не перераховується.</summary>
     public bool ByUser { get; set; }
 
+    /// <summary>Експорт, у якому людина не знайшла товару: доки він той самий, товар лишається новим.</summary>
+    public (bool on, DateTime? export) MarkedNew { get; private set; }
+    bool _rejected;
+
+    /// <summary>Людина каже, що такого товару в ARM немає.</summary>
+    public void MarkNew(DateTime? export)
+    {
+        ByUser = false; _rejected = true; MarkedNew = (true, export);
+        Match = new InvoiceMatch(null, MatchState.Missing, "Новий товар: заведіть картку в ARM");
+    }
+    public void ClearNew() => MarkedNew = default;
+
+    /// <summary>Рядок для підбору: відхилений людиною вибір з телефону більше не враховуємо.</summary>
+    public InvoiceLine MatchLine => _rejected ? Line with { ArmCode = null, MatchConfirmed = false } : Line;
+
     public InvoiceMatch Match
     {
         get => _match;
