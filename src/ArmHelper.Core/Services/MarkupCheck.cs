@@ -23,13 +23,16 @@ public static class MarkupCheck
             var now = Markup(p.Price, cost);
             decimal? old = p.Cost > 0 ? Markup(p.Price, p.Cost) : null;
             if (now >= minMarkup && !(old - now >= Fall)) continue;
-            // Повертаємо колишню націнку, але не нижчу за мінімальну; ціну округлюємо вгору до 10 копійок.
+            // Повертаємо колишню націнку, але не нижчу за мінімальну.
             var target = Math.Max(old ?? minMarkup, minMarkup);
-            var price = Math.Ceiling(cost * (1 + target / 100m) * 10m) / 10m;
+            var price = PriceFor(cost, target);
             if (price > p.Price) list.Add(new(p, cost, old, now, price));
         }
         return list.OrderBy(d => d.NewMarkup).ToList();
     }
+
+    /// <summary>Ціна продажу з такою націнкою, округлена вгору до 10 копійок.</summary>
+    public static decimal PriceFor(decimal cost, decimal markup) => Math.Ceiling(cost * (1 + markup / 100m) * 10m) / 10m;
 
     static decimal Markup(decimal price, decimal cost) => (price / cost - 1) * 100;
 }

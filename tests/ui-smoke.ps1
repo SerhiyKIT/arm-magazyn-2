@@ -148,4 +148,32 @@ try {
     Write-Host "Файл імпорту: $row"
     if ($row -cne '0055555|Чай чорний приклад|40|50|60|0') { throw 'У файлі імпорту не те, що очікувалося.' }
 }
+finally { if (-not $p.HasExited) { $p.Kill(); $p.WaitForExit() } }
+
+# Новий товар: його немає в експорті, доки людина не заведе картку і не зробить новий експорт.
+$invoice = Join-Path $tmp 'invoice2.json'
+[IO.File]::WriteAllText($invoice, @'
+{"format":"arm-invoice","version":1,"supplier":"ТОВ Приклад","number":"ТЕСТ-2","date":"2026-01-16","total":100.00,"lines":[
+{"armCode":null,"armName":null,"matchConfirmed":false,"supplierName":"Печиво вигадане 200 г","supplierCode":"9001","barcode":"4820000000017","unit":"шт","quantity":10,"cost":10.00,"sum":100.00}]}
+'@, $utf8)
+$p = Start-Process $App "`"$invoice`"" -PassThru
+try {
+    $script:win = WaitFor { $p.Refresh(); if ($p.HasExited) { throw "Програма закрилася, код $($p.ExitCode)" }; if ($p.MainWindowHandle -ne 0) { $ui::FromHandle($p.MainWindowHandle) } } 'вікно'
+    [void](WaitText 'Товарів: 3')
+    [void](WaitText 'Підтверджено 0 з 1')
+    Click 'Файл для ARM'
+    [void](WaitText 'Немає в ARM: 1')
+    Click 'Нові товари (1)'
+    [void](WaitText 'Нових товарів: 1')
+    [void](WaitText '4820000000017')
+    Shot '9-novi-tovary'
+    Click 'Перечитати експорт'
+    [void](WaitText 'Файл не змінився')
+    Sql "Provider=Microsoft.Jet.OLEDB.4.0;Data Source=$xls;Extended Properties=`"Excel 8.0;HDR=YES`"" @(
+        "INSERT INTO [Main] VALUES ('4820000000017', 'печиво вигадане', 10, 30, 13, 0, 0)")
+    Click 'Перечитати експорт'
+    [void](WaitText 'Нових товарів: 0')
+    [void](WaitText 'Усі товари підтверджено: 1')
+    Shot '10-znaideno'
+}
 finally { if (-not $p.HasExited) { $p.Kill() } }
